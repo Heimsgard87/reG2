@@ -803,6 +803,17 @@ bool Game::IsSpriteInBoundsOrFollowedByAnyPlayer(Sprite* pSprite, Fix16 margin) 
 MATCH_FUNC(0x4B9890)
 bool Game::IsSpriteInAnyPlayerView(Sprite* pSprite, s32 wide_view) const
 {
+#if defined(GTA2_PORT)
+    // Port: tells Camera::IsSpriteInView the test is a script's (the wider rule), one exit to clear it again
+    gPortScriptView = true;
+    bool inView = false;
+    for (u8 i = 0; i < mNumPlayers && !inView; i++)
+    {
+        inView = IsSpriteInPlayerView(pSprite, i, wide_view);
+    }
+    gPortScriptView = false;
+    return inView;
+#else
     for (u8 i = 0; i < mNumPlayers; i++)
     {
         if (IsSpriteInPlayerView(pSprite, i, wide_view))
@@ -811,6 +822,7 @@ bool Game::IsSpriteInAnyPlayerView(Sprite* pSprite, s32 wide_view) const
         }
     }
     return false;
+#endif
 }
 
 MATCH_FUNC(0x4B98E0)
@@ -1297,7 +1309,12 @@ Game::Game(u8 max_players, s8 player_idx)
         FatalError(Gta2Error::OutOfMemoryNewOperator, "C:\\Splitting\\Gta2\\Source\\game.cpp", 1903);
     }
 
+#if defined(GTA2_PORT)
+    // Port: the pool made whatever the setting, which the options menu turns on during a game.
+    if (true)
+#else
     if (!bExplodingScoresOff)
+#endif
     {
         gExplodingScorePool = new ExplodingScorePool(); // ctor call
         if (!gExplodingScorePool)
@@ -1425,10 +1442,14 @@ Game::~Game()
     GTA2_DELETE_AND_NULL(gGarage_48);
     GTA2_DELETE_AND_NULL(gCarChaseTaskTable);
 
+#if defined(GTA2_PORT)
+    GTA2_DELETE_AND_NULL(gExplodingScorePool);
+#else
     if (!bExplodingScoresOff)
     {
         GTA2_DELETE_AND_NULL(gExplodingScorePool);
     }
+#endif
 
     GTA2_DELETE_AND_NULL(gCrimeReportQueue);
     GTA2_DELETE_AND_NULL(gFirefighterPool_54);
