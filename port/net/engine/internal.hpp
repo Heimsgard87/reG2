@@ -87,6 +87,7 @@ enum PlayerField
     kPlayerBonus, // its scoring bonuses this game (wraps at 256) << 4 | the last one's voice line (ScoreBonus)
     kPlayerInvulnerable, // Ped::mInvulnerability: how it reacts to cars and blasts (a client's takes no damage either way)
     kPlayerReload, // its weapon's reload timer (Weapon::mReloadTimer): the ticks a held fire shoots on
+    kPlayerRemap, // the player's pedestrian appearance
     kPlayerPhase, // its phase (PhaseField)
 };
 enum PlayerState

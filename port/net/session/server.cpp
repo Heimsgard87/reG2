@@ -1209,6 +1209,26 @@ void net::Server::OnCommand(int slot, BitReader& r)
             requested == "loonies" ||
             requested == "independent")
         {
+                        int remap = -1;
+
+            if (requested == "zaibatsu")
+            {
+                remap = 8;
+            }
+            else if (requested == "loonies")
+            {
+                remap = 11;
+            }
+            else if (requested == "yakuza")
+            {
+                remap = 13;
+            }
+
+            if (!engine::SetPlayerRemap(slot, remap))
+            {
+                Notice(slot, "Cannot change gang right now. Try while alive and on foot.");
+                return;
+            }
             mSlots[slot].gangAffiliation = requested;
             Notice(slot, "New affiliation: " + requested);
         }

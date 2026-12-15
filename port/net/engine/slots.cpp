@@ -39,6 +39,52 @@ bool net::engine::SlotInGame(int slot)
     Player* p = GetPlayer(slot);
     return p && p->mInUse && p->mPlayerPed;
 }
+bool net::engine::SetPlayerRemap(int slot, int remap)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
+    {
+        return false;
+    }
+
+    if (remap < -1 || remap > 14)
+    {
+        return false;
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+    if (!ped->mGameObject || ped->mCar || ped->isDead() || p->mWastedOrBusted)
+    {
+        return false;
+    }
+
+    ForgetLooksOfLastGame();
+
+    if (!gRemap[slot])
+    {
+        const u8 original = (u8)ped->mRemap;
+
+        if (original == 0xFF)
+        {
+            return false;
+        }
+
+        gRemap[slot] = (u8)(original + 1);
+    }
+
+    const u8 appearance = remap == -1
+        ? (u8)(gRemap[slot] - 1)
+        : (u8)remap;
+
+    printf("gang: slot %d changing remap from %d to %d\n",
+           slot, (int)(u8)ped->mRemap, (int)appearance);
+    printf("gang: stored remap is now %d\n", (int)(u8)ped->mRemap);
+    ped->mRemap = (char_type)appearance;
+    ped->SetRemap(appearance);
+
+    return true;
+}
 // (A slot out of the game keeps its last ped pointer, a pedestrian now, as after Player::Disconnect; only
 // slots in the game count anywhere in the netcode)
 

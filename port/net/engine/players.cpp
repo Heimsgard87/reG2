@@ -517,6 +517,7 @@ void net::engine::CapturePlayer(int i, Snapshot& out)
     e.f[kPlayerInvulnerable] = ped->mInvulnerability;
     const Weapon* weapon = p->GetCurrPlayerWeapon();
     e.f[kPlayerReload] = weapon ? weapon->mReloadTimer : 0;
+    e.f[kPlayerRemap] = (u8)ped->mRemap;
     CapturePhases(ped, e, kPlayerPhase);
     out.entities.push_back(e);
 }
@@ -576,6 +577,17 @@ bool net::engine::ApplyPlayer(const EntityState& e)
     if (!ped)
     {
         return false;
+    }
+    const u8 remap = (u8)e.f[kPlayerRemap];
+
+    if ((u8)ped->mRemap != remap)
+    {
+        ped->mRemap = (char_type)remap;
+
+        if (ped->mGameObject)
+        {
+            ped->SetRemap(remap);
+        }
     }
     const std::string name = UnpackName(e);
     if (!name.empty() && NarrowName(p) != name)
