@@ -822,8 +822,8 @@ void TestScriptVersions()
         expected.push_back(0);
     }
     const uint16_t words[] = {7, 8};
-    ScriptVersionsData::Op ops[] = {{2, 10, 10, 64}};
-    ScriptVersionsData::Entry entry = {net::Crc32(old.data(), old.size()), (uint32_t)old.size(),
+    ScriptVersions::Op ops[] = {{2, 10, 10, 64}};
+    ScriptVersions::Entry entry = {net::Crc32(old.data(), old.size()), (uint32_t)old.size(),
                                        net::Crc32(expected.data(), expected.size()), (uint32_t)expected.size(), ops, 1, words};
     std::vector<uint8_t> out;
     CHECK(ScriptVersions::Convert(entry, old, &out) && out == expected);
@@ -834,7 +834,7 @@ void TestScriptVersions()
     CHECK(!ScriptVersions::Convert(entry, old, &out));
 
     // A file with a known 9.6 script's size and CRC but other bytes reads unchanged: its conversion fails the CRC check
-    const ScriptVersionsData::Entry& known = ScriptVersionsData::kEntries[0];
+    const ScriptVersions::Entry& known = ScriptVersions::kEntries[0];
     std::vector<uint8_t> file(known.mOldSize);
     for (size_t i = 0; i < file.size(); i++)
     {
