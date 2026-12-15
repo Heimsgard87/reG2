@@ -1187,6 +1187,11 @@ void net::Server::OnCommand(int slot, BitReader& r)
         return;
     }
     printf("net: player %d (%s): %s\n", slot, mSlots[slot].name.c_str(), Printable(text).c_str());
+    if (text == "/gang")
+{
+    Notice(slot, "Gang Warfare module is online.");
+    return;
+}
     RoundActions actions;
     mRounds.Command(mTick, slot, text, mRoundPlayers, actions);
     Carry(actions);
