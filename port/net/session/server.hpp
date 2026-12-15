@@ -58,6 +58,7 @@ class Server
         bool used = false;
         uint32_t peer = 0;
         std::string name;
+        std::string gangAffiliation = "independent";
         bool bot = false; // a bot client's (its hello): it plays but doesn't vote; kept with the name of one that left
         uint32_t token = 0; // the welcome's: a reconnect shows it to have this slot back as it was
         uint32_t joined = 0; // mJoins at its welcome

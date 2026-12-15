@@ -1187,9 +1187,36 @@ void net::Server::OnCommand(int slot, BitReader& r)
         return;
     }
     printf("net: player %d (%s): %s\n", slot, mSlots[slot].name.c_str(), Printable(text).c_str());
+
     if (text == "/gang")
     {
-        Notice(slot, "Gang Warfare module is online.");
+        Notice(slot, "Available gangs: zaibatsu, yakuza, loonies, independent");
+        return;
+    }
+
+    if (text == "/gangstatus")
+    {
+        Notice(slot, "Current affiliation: " + mSlots[slot].gangAffiliation);
+        return;
+    }
+
+    if (text.compare(0, 6, "/gang ") == 0)
+    {
+        std::string requested = text.substr(6);
+
+        if (requested == "zaibatsu" ||
+            requested == "yakuza" ||
+            requested == "loonies" ||
+            requested == "independent")
+        {
+            mSlots[slot].gangAffiliation = requested;
+            Notice(slot, "New affiliation: " + requested);
+        }
+        else
+        {
+            Notice(slot, "Unknown gang. Type /gang for options.");
+        }
+
         return;
     }
     RoundActions actions;
