@@ -1209,7 +1209,7 @@ void net::Server::OnCommand(int slot, BitReader& r)
             requested == "loonies" ||
             requested == "independent")
         {
-                        int remap = -1;
+                        int remap = 15;
 
             if (requested == "zaibatsu")
             {
@@ -1235,6 +1235,25 @@ void net::Server::OnCommand(int slot, BitReader& r)
         else
         {
             Notice(slot, "Unknown gang. Type /gang for options.");
+        }
+
+        return;
+    }
+        if (text == "/recruit")
+    {
+        if (mSlots[slot].gangAffiliation == "independent")
+        {
+            Notice(slot, "Join a gang before recruiting.");
+            return;
+        }
+
+        if (engine::RecruitPlayerGang(slot))
+        {
+            Notice(slot, "Recruitment attempted.");
+        }
+        else
+        {
+            Notice(slot, "Cannot recruit right now. Try while alive and on foot.");
         }
 
         return;

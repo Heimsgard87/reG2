@@ -46,7 +46,7 @@ bool net::engine::SetPlayerRemap(int slot, int remap)
         return false;
     }
 
-    if (remap < -1 || remap > 14)
+    if (remap < -1 || remap > 15)
     {
         return false;
     }
@@ -82,6 +82,25 @@ bool net::engine::SetPlayerRemap(int slot, int remap)
     printf("gang: stored remap is now %d\n", (int)(u8)ped->mRemap);
     ped->mRemap = (char_type)appearance;
     ped->SetRemap(appearance);
+
+    return true;
+}
+bool net::engine::RecruitPlayerGang(int slot)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
+    {
+        return false;
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+    if (!ped->mGameObject || ped->mCar || ped->isDead() || p->mWastedOrBusted)
+    {
+        return false;
+    }
+
+    ped->RecruitNearbyPeds(4, Fix16(8));
 
     return true;
 }

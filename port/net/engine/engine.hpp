@@ -200,6 +200,7 @@ std::string SpawnStats(); // for the log: the ambient traffic and peds, the movi
 // A slot's name as the game shows it (over the player, in kill messages): Player::mPlayerName, up to 15
 void SetPlayerName(int slot, const char* name);
 bool SetPlayerRemap(int slot, int remap);
+bool RecruitPlayerGang(int slot);
 std::string PlayerName(int slot); // as the game shows it
 // The local player's chat line, kept through a restore and its resimulation (which see no key events): what this
 // player types shows at once; the others' comes with the snapshots
