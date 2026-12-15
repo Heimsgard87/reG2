@@ -1188,19 +1188,19 @@ void net::Server::OnCommand(int slot, BitReader& r)
     }
     printf("net: player %d (%s): %s\n", slot, mSlots[slot].name.c_str(), Printable(text).c_str());
 
-    if (text == "/gang")
+    if (mConfig.gangWarfare && text == "/gang")
     {
         Notice(slot, "Available gangs: zaibatsu, yakuza, loonies, independent");
         return;
     }
 
-    if (text == "/gangstatus")
+    if (mConfig.gangWarfare && text == "/gangstatus")
     {
         Notice(slot, "Current affiliation: " + mSlots[slot].gangAffiliation);
         return;
     }
 
-    if (text.compare(0, 6, "/gang ") == 0)
+    if (mConfig.gangWarfare && text.compare(0, 6, "/gang ") == 0)
     {
         std::string requested = text.substr(6);
 
@@ -1239,7 +1239,7 @@ void net::Server::OnCommand(int slot, BitReader& r)
 
         return;
     }
-        if (text == "/recruit")
+        if (mConfig.gangWarfare && text == "/recruit")
     {
         if (mSlots[slot].gangAffiliation == "independent")
         {
@@ -1253,7 +1253,7 @@ void net::Server::OnCommand(int slot, BitReader& r)
         }
         else
         {
-            Notice(slot, "Cannot recruit right now. Try while alive and on foot.");
+            Notice(slot, "Recruitment requires an active player on foot or driving.");
         }
 
         return;
@@ -1494,7 +1494,37 @@ void net::Server::PrintStats(const Snapshot& world)
            mStats.inArea ? 100.0 * mStats.fresh / mStats.inArea : 100.0, mStats.cut, used * 300, mStats.unsent ? "; some didn't fit at all" : "");
     mStats = Stats();
 }
+void net::Server::RunGangRecruitment()
+{
+    if (!mConfig.gangWarfare)
+    {
+        return;
+    }
 
+    for (size_t i = 0; i < mSlots.size(); i++)
+    {
+        Slot& s = mSlots[i];
+
+        const bool hornActive = mStarted &&
+                                !engine::MapChangePending() &&
+                                s.used &&
+                                engine::PlayerHornActive((int)i);
+
+        const bool hornBegan = hornActive && !s.hornWasActive;
+
+        s.hornWasActive = hornActive;
+
+        if (hornBegan &&
+            s.gangAffiliation != "independent" &&
+            engine::CurrentRound().phase == kPhasePlaying)
+        {
+            if (engine::RecruitPlayerGang((int)i))
+            {
+                Notice((int)i, "Horn recruitment attempted.");
+            }
+        }
+    }
+}
 void net::Server::Frame()
 {
     mTick++; // the tick that just ran
@@ -1508,6 +1538,9 @@ void net::Server::Frame()
     PollTransport();
     RecallArenaBots();
     mProbe.Tests(mTick, (int)mSlots.size());
+        mProbe.Tests(mTick, (int)mSlots.size());
+
+    RunGangRecruitment();
     Snapshot world;
     engine::Capture(world);
     world.tick = mTick;

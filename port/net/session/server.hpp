@@ -42,6 +42,7 @@ struct ServerConfig
     int currentMap = 0; // the first map's number in voteMaps
     std::vector<std::string> args; // the command line, for the recording
     std::string replay; // a server recording played instead of the network (--replay)
+    bool gangWarfare = false;
 };
 
 class Server
@@ -59,6 +60,7 @@ class Server
         uint32_t peer = 0;
         std::string name;
         std::string gangAffiliation = "independent";
+        bool hornWasActive = false;
         bool bot = false; // a bot client's (its hello): it plays but doesn't vote; kept with the name of one that left
         uint32_t token = 0; // the welcome's: a reconnect shows it to have this slot back as it was
         uint32_t joined = 0; // mJoins at its welcome
@@ -122,6 +124,7 @@ class Server
     void OnEvent(const TransportEvent& e);
     void SetNextInputs(const Snapshot& world);
     void RunRounds(const Snapshot& world); // the round flow's tick and what it asks for
+    void RunGangRecruitment();
     void OnCommand(int slot, BitReader& r);
     void ReportSent(int slot, const std::string& text);
     void Carry(const RoundActions& actions);

@@ -95,14 +95,44 @@ bool net::engine::RecruitPlayerGang(int slot)
     Player* p = GetPlayer(slot);
     Ped* ped = p->mPlayerPed;
 
-    if (!ped->mGameObject || ped->mCar || ped->isDead() || p->mWastedOrBusted)
+        if (ped->isDead() || p->mWastedOrBusted || InCarTransition(ped))
     {
         return false;
     }
 
-    ped->RecruitNearbyPeds(4, Fix16(8));
+    if (ped->mCar)
+    {
+        if (ped->mCar->mDriver != ped || !ped->mCar->mCarSprite)
+        {
+            return false;
+        }
+    }
+    else if (!ped->mGameObject)
+    {
+        return false;
+    }
+
+    ped->RecruitNearbyPeds(6, Fix16(8));
 
     return true;
+}
+bool net::engine::PlayerHornActive(int slot)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
+    {
+        return false;
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+    return p->mNowSpecial1Pressed &&
+           !p->mWastedOrBusted &&
+           !ped->isDead() &&
+           !InCarTransition(ped) &&
+           ped->mCar &&
+           ped->mCar->mDriver == ped &&
+           ped->mCar->IsEmittingHorn();
 }
 // (A slot out of the game keeps its last ped pointer, a pedestrian now, as after Player::Disconnect; only
 // slots in the game count anywhere in the netcode)

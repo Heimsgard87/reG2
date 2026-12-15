@@ -29,6 +29,7 @@ const char kUsage[] =
     "                        every map in data/, by name (of the -2p to -6p .mmp of one map, the most players')\n"
     "  --players N           player slots (1-" NET_STR(NET_MAX_PLAYERS) ", " NET_STR(NET_MAX_PLAYERS) "), on every map: pick maps made for as many\n"
     "  --gametype 1-3        frags, points, tag\n"
+    "  --gang-warfare        enable experimental Gang Warfare rules\n"
     "  --fraglimit N         10 (a points game's is money: 10000)\n"
     "  --timelimit min       a round's time limit\n"
     "  --tickms N            the simulation step, 33\n"
@@ -73,7 +74,7 @@ bool net::ParseOptions(std::vector<std::string>& args, NetOptions& o)
     static const char* const kServerOnly[] = {"--window", "--port", "--map", "--maps", "--minplayers", "--warmup", "--results",
                                               "--votes", "--rounds", "--players", "--gametype", "--fraglimit", "--timelimit",
                                               "--tickms", "--interest", "--traffic", "--police", "--kit", "--zoom", "--packets", "--arena", "--bots", "--seed",
-                                              "--ticks"};
+                                              "--ticks" "--gang-warfare"};
     std::string serverOption;
     bool fragLimitGiven = false, interestGiven = false;
     for (size_t i = 0; i < args.size(); i++)
@@ -127,6 +128,10 @@ bool net::ParseOptions(std::vector<std::string>& args, NetOptions& o)
             const std::string v = args[++i];
             sc.rules.votes = (v.find("start") != std::string::npos ? 1u << kVoteStart : 0) |
                              (v.find("map") != std::string::npos ? 1u << kVoteMap : 0) | (v.find("kick") != std::string::npos ? 1u << kVoteKick : 0);
+        }
+                else if (a == "--gang-warfare")
+        {
+            sc.gangWarfare = true;
         }
         else if (a == "--rounds" && more)
         {
