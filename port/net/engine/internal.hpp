@@ -14,6 +14,7 @@ class Object;
 class Ped;
 class Player;
 class Sprite;
+class Gang;
 
 namespace net
 {
@@ -88,6 +89,7 @@ enum PlayerField
     kPlayerInvulnerable, // Ped::mInvulnerability: how it reacts to cars and blasts (a client's takes no damage either way)
     kPlayerReload, // its weapon's reload timer (Weapon::mReloadTimer): the ticks a held fire shoots on
     kPlayerRemap, // the player's pedestrian appearance
+    kPlayerGang, // the player's network gang identity
     kPlayerPhase, // its phase (PhaseField)
 };
 enum PlayerState
@@ -320,6 +322,8 @@ void CapturePlayer(int slot, Snapshot& out);
 void CaptureWorld(Snapshot& out); // the world entity (world_entity.cpp)
 void ApplyWorld(const EntityState& w);
 void ApplySlots(const Snapshot& snap); // the slots in the game: the snapshot's
+int GangIdx(const Gang* g);
+Gang* GangAt(int idx);
 void NoteSeats(const Snapshot& snap); // the cars its players sit in, before ApplyPlayer
 bool ApplyPlayer(const EntityState& e); // false: nothing more for it this apply (a death carried out)
 void SettlePlayerCar(const EntityState& e);

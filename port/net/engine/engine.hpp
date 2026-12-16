@@ -200,6 +200,7 @@ std::string SpawnStats(); // for the log: the ambient traffic and peds, the movi
 // A slot's name as the game shows it (over the player, in kill messages): Player::mPlayerName, up to 15
 void SetPlayerName(int slot, const char* name);
 bool SetPlayerRemap(int slot, int remap);
+bool SetPlayerFaction(int slot, int remap, const char* gangName);
 bool RecruitPlayerGang(int slot);
 bool PlayerHornActive(int slot);
 std::string PlayerName(int slot); // as the game shows it

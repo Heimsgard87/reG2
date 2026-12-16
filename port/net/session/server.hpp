@@ -124,6 +124,7 @@ class Server
     void OnEvent(const TransportEvent& e);
     void SetNextInputs(const Snapshot& world);
     void RunRounds(const Snapshot& world); // the round flow's tick and what it asks for
+    void MaintainGangFactions();
     void RunGangRecruitment();
     void OnCommand(int slot, BitReader& r);
     void ReportSent(int slot, const std::string& text);

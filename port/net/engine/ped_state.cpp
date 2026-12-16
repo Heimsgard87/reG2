@@ -143,17 +143,6 @@ uint32_t CarId(const Car* c)
     return c ? net::engine::kCarIdBase + c->mCarId : 0;
 }
 
-int GangIdx(const Gang* g)
-{
-    const Gang* first = gGangPool_CA8 ? &gGangPool_CA8->mGangList[0] : NULL;
-    return g && first && g >= first && g < first + 10 ? (int)(g - first) + 1 : 0;
-}
-
-Gang* GangAt(int idx)
-{
-    return idx >= 1 && idx <= 10 && gGangPool_CA8 ? &gGangPool_CA8->mGangList[idx - 1] : NULL;
-}
-
 Ped* const* PedRefs(const Ped* p, Ped** out) // in kRef order
 {
     out[kRefAttacker] = p->mAttacker;
@@ -166,7 +155,16 @@ Ped* const* PedRefs(const Ped* p, Ped** out) // in kRef order
     return out;
 }
 } // namespace
+int net::engine::GangIdx(const Gang* g)
+{
+    const Gang* first = gGangPool_CA8 ? &gGangPool_CA8->mGangList[0] : NULL;
+    return g && first && g >= first && g < first + 10 ? (int)(g - first) + 1 : 0;
+}
 
+Gang* net::engine::GangAt(int idx)
+{
+    return idx >= 1 && idx <= 10 && gGangPool_CA8 ? &gGangPool_CA8->mGangList[idx - 1] : NULL;
+}
 void net::engine::PedStateFields(std::vector<FieldDesc>& out)
 {
     AppendFields(kValues, kValueCount, out);

@@ -16,6 +16,32 @@
 
 namespace
 {
+    struct GangChoice
+{
+    const char* name;
+    int remap;
+    const char* engineName;
+};
+
+const GangChoice kGangChoices[] = {
+    {"zaibatsu", 8, "zaib"},
+    {"yakuza", 13, "yaku"},
+    {"loonies", 11, "loon"},
+    {"independent", 15, nullptr}
+};
+
+const GangChoice* FindGangChoice(const std::string& name)
+{
+    for (const GangChoice& choice : kGangChoices)
+    {
+        if (name == choice.name)
+        {
+            return &choice;
+        }
+    }
+
+    return nullptr;
+}
 const uint32_t kArenaPeer = ~0u; // an arena bot's slot (no transport peer has it)
 const int kHelloWaitMs = 10000;
 const int kDesertedWaitMs = 100;
@@ -1202,44 +1228,27 @@ void net::Server::OnCommand(int slot, BitReader& r)
 
     if (mConfig.gangWarfare && text.compare(0, 6, "/gang ") == 0)
     {
-        std::string requested = text.substr(6);
+        const std::string requested = text.substr(6);
+        const GangChoice* choice = FindGangChoice(requested);
 
-        if (requested == "zaibatsu" ||
-            requested == "yakuza" ||
-            requested == "loonies" ||
-            requested == "independent")
-        {
-                        int remap = 15;
-
-            if (requested == "zaibatsu")
-            {
-                remap = 8;
-            }
-            else if (requested == "loonies")
-            {
-                remap = 11;
-            }
-            else if (requested == "yakuza")
-            {
-                remap = 13;
-            }
-
-            if (!engine::SetPlayerRemap(slot, remap))
-            {
-                Notice(slot, "Cannot change gang right now. Try while alive and on foot.");
-                return;
-            }
-            mSlots[slot].gangAffiliation = requested;
-            Notice(slot, "New affiliation: " + requested);
-        }
-        else
+        if (!choice)
         {
             Notice(slot, "Unknown gang. Type /gang for options.");
+            return;
         }
 
+        if (!engine::SetPlayerFaction(slot, choice->remap, choice->engineName))
+        {
+            Notice(slot, "Cannot change gang right now. Try while alive and on foot.");
+            return;
+        }
+
+        mSlots[slot].gangAffiliation = requested;
+        Notice(slot, "New affiliation: " + requested);
         return;
     }
-        if (mConfig.gangWarfare && text == "/recruit")
+
+    if (mConfig.gangWarfare && text == "/recruit")
     {
         if (mSlots[slot].gangAffiliation == "independent")
         {
@@ -1494,6 +1503,31 @@ void net::Server::PrintStats(const Snapshot& world)
            mStats.inArea ? 100.0 * mStats.fresh / mStats.inArea : 100.0, mStats.cut, used * 300, mStats.unsent ? "; some didn't fit at all" : "");
     mStats = Stats();
 }
+void net::Server::MaintainGangFactions()
+{
+    if (!mConfig.gangWarfare || !mStarted || engine::MapChangePending())
+    {
+        return;
+    }
+
+    for (size_t i = 0; i < mSlots.size(); i++)
+    {
+        const Slot& s = mSlots[i];
+
+        if (!s.used || s.gangAffiliation == "independent")
+        {
+            continue;
+        }
+
+        const GangChoice* choice = FindGangChoice(s.gangAffiliation);
+
+        if (choice)
+        {
+            engine::SetPlayerFaction(
+                (int)i, choice->remap, choice->engineName);
+        }
+    }
+}
 void net::Server::RunGangRecruitment()
 {
     if (!mConfig.gangWarfare)
@@ -1535,10 +1569,10 @@ void net::Server::Frame()
     }
     engine::GuardPeds();
     StartGameOnce();
+    MaintainGangFactions();
     PollTransport();
     RecallArenaBots();
     mProbe.Tests(mTick, (int)mSlots.size());
-        mProbe.Tests(mTick, (int)mSlots.size());
 
     RunGangRecruitment();
     Snapshot world;

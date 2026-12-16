@@ -297,6 +297,11 @@ void net::engine::SanitizeSnapshot(Snapshot& snap)
         {
             Set(e, kPlayerRemap, 0xFF);
         }
+        if (e.type == kEntityPlayer &&
+            (e.f[kPlayerGang] < 0 || e.f[kPlayerGang] > 10))
+        {
+            Set(e, kPlayerGang, 0);
+        }
         // A phase is a PhaseCode (else none), a throw's outcome 1..3 (0: not thrown, its other bits with it)
         const int phase = e.type == kEntityPlayer ? kPlayerPhase : e.type == kEntityPed ? kPedPhase : -1;
         if (phase >= 0 && (e.f[phase + kPhase] & 7) > kPhaseDoor)

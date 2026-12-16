@@ -17,6 +17,7 @@
 #include "Source/map_0x370.hpp"
 #include "Source/ped_graphic_type.hpp"
 #include <string.h>
+#include "Gang.hpp"
 
 namespace
 {
@@ -59,6 +60,34 @@ bool net::engine::SetPlayerRemap(int slot, int remap)
         return false;
     }
 
+        if (gGangPool_CA8)
+    {
+        printf("gang: engine gang pool exists\n");
+
+        int count = 0;
+
+        for (int i = 0; i < 10; i++)
+        {
+            const Gang& gang = gGangPool_CA8->mGangList[i];
+
+            if (gang.mUsed)
+            {
+                count++;
+
+                printf("gang: pool slot %d, index %u, name %.4s, remap %d\n",
+                       i,
+                       (unsigned)gang.mGangIdx,
+                       reinterpret_cast<const char*>(gang.mName),
+                       (int)(u8)gang.mRemap);
+            }
+        }
+
+        printf("gang: %d active gang objects\n", count);
+    }
+    else
+    {
+        printf("gang: engine gang pool does not exist\n");
+    }
     ForgetLooksOfLastGame();
 
     if (!gRemap[slot])
@@ -82,6 +111,54 @@ bool net::engine::SetPlayerRemap(int slot, int remap)
     printf("gang: stored remap is now %d\n", (int)(u8)ped->mRemap);
     ped->mRemap = (char_type)appearance;
     ped->SetRemap(appearance);
+
+    return true;
+}
+bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
+{
+    Gang* gang = nullptr;
+
+    if (gangName)
+    {
+        if (!gGangPool_CA8)
+        {
+            return false;
+        }
+
+        gang = gGangPool_CA8->FindGangByName(
+            reinterpret_cast<const char_type*>(gangName));
+
+        if (!gang || !gang->mUsed)
+        {
+            return false;
+        }
+    }
+    if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
+    {
+        return false;
+    }
+
+    Ped* ped = GetPlayer(slot)->mPlayerPed;
+
+    if (ped->mGameObject && !ped->mCar && !ped->isDead() &&
+        !GetPlayer(slot)->mWastedOrBusted &&
+        remap >= 0 && remap <= 15 &&
+        ped->mpGang == gang &&
+        (u8)ped->mRemap == (u8)remap)
+    {
+        return true;
+    }
+    if (!SetPlayerRemap(slot, remap))
+    {
+        return false;
+    }
+
+    Player* p = GetPlayer(slot);
+    p->mPlayerPed->mpGang = gang;
+
+    printf("gang: player %d engine faction: %.4s\n",
+           slot,
+           gang ? reinterpret_cast<const char*>(gang->mName) : "none");
 
     return true;
 }
