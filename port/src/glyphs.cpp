@@ -3,6 +3,7 @@
 #include "enums.hpp"
 #include "gbh_graphics.hpp"
 #include "glyph_compose.hpp"
+#include "glyph_paint.hpp"
 #include "gtx_0x106C.hpp"
 #include <map>
 #include <memory>
@@ -99,8 +100,10 @@ Style* Build(const gtx_0x106C* pStyle)
         for (s32 i = 0; i < letters; i++)
         {
             PortGlyphCompose::Canvas canvas;
-            if (PortGlyphCompose::Compose(GetGlyph, &context, PortGlyphCompose::kLetters[i], &canvas) && canvas.mWidth <= 255 &&
-                canvas.mHeight <= 255)
+            const u16 letter = PortGlyphCompose::kLetters[i];
+            if ((PortGlyphPaint::Paint(GetGlyph, &context, letter, &canvas) ||
+                 PortGlyphCompose::Compose(GetGlyph, &context, letter, &canvas)) &&
+                canvas.mWidth <= 255 && canvas.mHeight <= 255)
             {
                 style.mIndex[font * letters + i] = static_cast<s32>(style.mBuilt.size());
                 style.mBuilt.push_back({{NULL, static_cast<u8>(canvas.mWidth), static_cast<u8>(canvas.mHeight), 0}, font, palette});
