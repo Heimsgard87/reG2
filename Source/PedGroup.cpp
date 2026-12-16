@@ -7,6 +7,11 @@
 #include "enums.hpp"
 #include "rng.hpp"
 #include "crt_stubs.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#include "Gang.hpp"
+#include <stdio.h>
+#endif
 
 DEFINE_GLOBAL_ARRAY(PedGroup, pedGroups, 20, 0x67EF20);
 DEFINE_STATIC_GLOBAL_INIT(Fix16, kNoNearestDistance, Fix16(0x270F00, 0), 0x67F60C);
@@ -583,6 +588,23 @@ void PedGroup::add_ped_to_list(Ped* pPed, u8 idx)
 MATCH_FUNC(0x4c9b60)
 void PedGroup::GroupAttackPed(Ped* pPed)
 {
+    #if defined(GTA2_NET_PLAY)
+    if (net::engine::GangWarfareEnabled() && mPedLeader && pPed)
+    {
+        const Gang* ownGang = mPedLeader->mpGang;
+
+        Ped* targetLeader = pPed->mPedGroup
+            ? pPed->mPedGroup->mPedLeader
+            : pPed;
+
+        if (ownGang &&
+            (pPed->mpGang == ownGang ||
+             (targetLeader && targetLeader->mpGang == ownGang)))
+        {
+            return;
+        }
+    }
+#endif
     s8 i;
     mPanicking = 1;
     PedGroup* pOther = pPed->mPedGroup;

@@ -42,7 +42,6 @@ struct ServerConfig
     int currentMap = 0; // the first map's number in voteMaps
     std::vector<std::string> args; // the command line, for the recording
     std::string replay; // a server recording played instead of the network (--replay)
-    bool gangWarfare = false;
 };
 
 class Server

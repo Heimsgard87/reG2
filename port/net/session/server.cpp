@@ -480,6 +480,7 @@ void net::Server::OnHello(uint32_t peer, BitReader& r)
             welcome.slot = (uint8_t)slot;
             welcome.players = (uint8_t)mSlots.size();
             welcome.gameType = (uint8_t)mConfig.game.gameType;
+            welcome.gangWarfare = mConfig.game.gangWarfare;
             welcome.fragLimit = (uint32_t)mConfig.game.fragLimit;
             welcome.timeLimitMin = (uint16_t)mConfig.game.timeLimitMin;
             welcome.tickMs = (uint16_t)mConfig.game.tickMs;
@@ -1214,19 +1215,19 @@ void net::Server::OnCommand(int slot, BitReader& r)
     }
     printf("net: player %d (%s): %s\n", slot, mSlots[slot].name.c_str(), Printable(text).c_str());
 
-    if (mConfig.gangWarfare && text == "/gang")
+    if (mConfig.game.gangWarfare && text == "/gang")
     {
         Notice(slot, "Available gangs: zaibatsu, yakuza, loonies, independent");
         return;
     }
 
-    if (mConfig.gangWarfare && text == "/gangstatus")
+    if (mConfig.game.gangWarfare && text == "/gangstatus")
     {
         Notice(slot, "Current affiliation: " + mSlots[slot].gangAffiliation);
         return;
     }
 
-    if (mConfig.gangWarfare && text.compare(0, 6, "/gang ") == 0)
+    if (mConfig.game.gangWarfare && text.compare(0, 6, "/gang ") == 0)
     {
         const std::string requested = text.substr(6);
         const GangChoice* choice = FindGangChoice(requested);
@@ -1248,7 +1249,7 @@ void net::Server::OnCommand(int slot, BitReader& r)
         return;
     }
 
-    if (mConfig.gangWarfare && text == "/recruit")
+    if (mConfig.game.gangWarfare && text == "/recruit")
     {
         if (mSlots[slot].gangAffiliation == "independent")
         {
@@ -1505,7 +1506,7 @@ void net::Server::PrintStats(const Snapshot& world)
 }
 void net::Server::MaintainGangFactions()
 {
-    if (!mConfig.gangWarfare || !mStarted || engine::MapChangePending())
+    if (!mConfig.game.gangWarfare || !mStarted || engine::MapChangePending())
     {
         return;
     }
@@ -1530,7 +1531,7 @@ void net::Server::MaintainGangFactions()
 }
 void net::Server::RunGangRecruitment()
 {
-    if (!mConfig.gangWarfare)
+    if (!mConfig.game.gangWarfare)
     {
         return;
     }

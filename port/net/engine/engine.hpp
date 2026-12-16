@@ -20,6 +20,7 @@ struct NetworkGame
     int localPlayer = 0; // the server's is a dummy: nobody's input arrives through the keyboard there
     std::string gmp, sty, scr; // file names in data/
     int gameType = 1; // 1 frags, 2 points, 3 tag
+    bool gangWarfare = false;
     int fragLimit = 10;
     int timeLimitMin = 10;
     int police = 0;
@@ -29,6 +30,7 @@ struct NetworkGame
 };
 // Before WinMain: the game boots this network game (with -N on its command line)
 void StartNetworkGame(const NetworkGame& game);
+bool GangWarfareEnabled();
 // Once per network frame, before drawing (NetPlay::SendToAll): a server's after the tick, a client's before it
 typedef void (*FrameHook)(void* user);
 void SetFrameHook(FrameHook hook, void* user);

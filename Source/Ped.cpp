@@ -67,6 +67,9 @@
 #if defined(GTA2_PORT)
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #endif
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 
 // Modes of ChangePedStatesByMode: the ped_state_1/ped_state_2 pair each one sets
 namespace ped_states_mode
@@ -6346,6 +6349,15 @@ static inline Ang16 SubAng16(const Ang16& lhs, const Ang16& rhs)
 MATCH_FUNC(0x4661F0)
 bool Ped::IsThreatToSearchingPed()
 {
+#if defined(GTA2_NET_PLAY)
+    if (net::engine::GangWarfareEnabled() &&
+        gSearchingPed &&
+        gSearchingPed->mpGang &&
+        gSearchingPed->mpGang == this->mpGang)
+    {
+        return false;
+    }
+#endif
     Ang16 a;
     Ang16 rel;
     Ang16 range;

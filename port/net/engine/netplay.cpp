@@ -109,7 +109,10 @@ void net::engine::StartNetworkGame(const NetworkGame& game)
     gNetPlay.mPlayerIdx = game.localPlayer;
     gNetPlay.mN2.mPlayersCount = 2; // > 1: the game calls SendToAll every frame
 }
-
+bool net::engine::GangWarfareEnabled()
+{
+    return gActive && gNetGame.gangWarfare;
+}
 namespace
 {
 bool gLeftForMenu;

@@ -70,6 +70,10 @@ void net::Client::Welcomed(const Welcome& welcome, engine::NetworkGame* pGame)
     pGame->players = welcome.players;
     pGame->localPlayer = welcome.slot;
     pGame->gameType = welcome.gameType;
+    pGame->gangWarfare = welcome.gangWarfare;
+
+printf("net: Gang Warfare %s\n",
+       pGame->gangWarfare ? "enabled" : "disabled");
     pGame->fragLimit = welcome.fragLimit;
     pGame->timeLimitMin = welcome.timeLimitMin;
     pGame->tickMs = welcome.tickMs;

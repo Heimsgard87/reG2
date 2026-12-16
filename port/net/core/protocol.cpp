@@ -183,6 +183,7 @@ void net::WriteWelcome(BitWriter& w, const Welcome& m)
     w.Bits(m.slot, 8);
     w.Bits(m.players, 8);
     w.Bits(m.gameType, 8);
+    w.Bits(m.gangWarfare ? 1u : 0u, 1);
     w.VarU(m.fragLimit);
     w.VarU(m.timeLimitMin);
     w.VarU(m.tickMs);
@@ -212,6 +213,7 @@ bool net::ReadWelcome(BitReader& r, Welcome& m)
     m.slot = (uint8_t)r.Bits(8);
     m.players = (uint8_t)r.Bits(8);
     m.gameType = (uint8_t)r.Bits(8);
+    m.gangWarfare = r.Bits(1) != 0;
     m.fragLimit = r.VarU();
     m.timeLimitMin = (uint16_t)r.VarU();
     m.tickMs = (uint16_t)r.VarU();

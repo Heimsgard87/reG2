@@ -10,7 +10,7 @@
 
 namespace net
 {
-const uint32_t kProtocolVersion = 54;
+const uint32_t kProtocolVersion = 55;
 const uint16_t kDefaultPort = 27920;
 const size_t kMaxPayload = 1372; // the largest unreliable ENet packet at any link MTU (1428: ENet's mtu 1400)
 // The link's MTU, IP packets (--mtu, 576 to 1428): 1280 by default, the smallest of the VPNs people play LAN games over
@@ -68,6 +68,7 @@ struct Welcome
     uint8_t slot = 0; // the client's player index
     uint8_t players = 0; // player slots in the game
     uint8_t gameType = 1; // 1 frags, 2 points, 3 tag (MultiplayerGameType)
+    bool gangWarfare = false;
     uint32_t fragLimit = 10; // frags, or a points game's money
     uint16_t timeLimitMin = 10;
     uint16_t tickMs = 33;

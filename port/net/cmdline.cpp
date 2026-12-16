@@ -131,7 +131,7 @@ bool net::ParseOptions(std::vector<std::string>& args, NetOptions& o)
         }
                 else if (a == "--gang-warfare")
         {
-            sc.gangWarfare = true;
+            sc.game.gangWarfare = true;
         }
         else if (a == "--rounds" && more)
         {
