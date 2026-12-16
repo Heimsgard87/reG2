@@ -1625,52 +1625,6 @@ void StemAlone(Build& b, const Style& st, const Img& g, s32 cut, s32 ref, s32 fr
     }
 }
 
-// The rows below the stems alone: L's foot after column rc (a stroke's fill end) of g, ext past it, and a descender
-// under the end.
-Img Tail(const Style& st, const Img& g, const Img& h, const Stems& hs, s32 ext)
-{
-    const Ink lInk = InkOfImg(st.mL), gInk = InkOfImg(g);
-    const s32 footTop = st.mStemBottom + 1;
-    // The foot's row whose fill reaches furthest.
-    s32 fc = footTop, reach = -1;
-    for (s32 y = footTop; y <= lInk.mBottom; y++)
-    {
-        const std::vector<Run> c = Cores(st, st.mL, y);
-        if (!c.empty() && c.back().r > reach)
-        {
-            reach = c.back().r;
-            fc = y;
-        }
-    }
-    const std::vector<Run> gc = Cores(st, g, fc), lc = Cores(st, st.mL, fc);
-    if (gc.empty() || lc.empty())
-    {
-        return g;
-    }
-    const s32 rc = gc.back().r, x = lc.back().r - ext;
-    Build b(g.w + ext + 8, g.h);
-    s32 right = gInk.mRight;
-    for (s32 y = 0; y < g.h; y++)
-    {
-        const s32 o = Slant(st, y, fc);
-        if (y < footTop)
-        {
-            b.Row(st, g, y, 0, g.w - 1, 0, y);
-            continue;
-        }
-        b.Row(st, g, y, 0, rc + o, 0, y);
-        const std::vector<Run> runs = RunsOf(st.mL, y);
-        if (!runs.empty())
-        {
-            b.Row(st, st.mL, y, x + o, runs.back().r, rc - x + 1, y);
-            right = runs.back().r + rc - x + 1 > right ? runs.back().r + rc - x + 1 : right;
-        }
-    }
-    const s32 stemRight = hs.mLeft.r + static_cast<s32>(st.mSide[kRight].size());
-    StemDown(b, st, h, hs, right - stemRight, st.mBase - static_cast<s32>(st.mSide[kBottom].size()), DescenderBottom(st, g.h));
-    return b.Finish(st);
-}
-
 // g's stems standing on L's foot stretched under them (ext past the last), the stems through its top edge; with a
 // tail, a descender under the foot's end.
 Img OnFoot(const Style& st, const Img& g, const Img& h, const Stems& hs, s32 ext, bool tail)
@@ -2243,13 +2197,10 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
             }
             return done(b);
         }
+        case 0x0423: // У: Y with one arm on to the base
+            return YShapedU(st, pOut);
         case 0x0427: // Ч: U's stems and bottom raised, H's right stem under it
-        case 0x0423: // У: Y with one arm on to the base, or J under U
         {
-            if (letter == 0x0423 && YShapedU(st, pOut))
-            {
-                return true;
-            }
             const s32 jb = st.mCapTop + (st.mBase - st.mCapTop) * 3 / 5;
             const Img uf = FitRows(st, u, st.mCapTop, st.mBase, st.mCapTop, jb);
             Build b(w, H);
@@ -2260,31 +2211,10 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
             {
                 jcore--;
             }
-            if (letter == 0x0427)
-            {
-                for (s32 y = jcore + 1; y < H; y++)
-                {
-                    const s32 o = Slant(st, y, hs.mRow);
-                    b.Row(st, hc, y, (hs.mLeft.r + hs.mRight.l) / 2 + 1 + o, h.w - 1, pad + us.mRight.l - hs.mRight.l, y);
-                }
-                return done(b);
-            }
-            Img j;
-            if (!Native(st, 'J', &j))
-            {
-                return false;
-            }
-            const Ink jInk = InkOfImg(j);
-            const s32 jm = (jInk.mTop + jInk.mBottom) / 2;
-            const std::vector<Run> jc = Cores(st, j, jm);
-            if (jc.empty())
-            {
-                return false;
-            }
             for (s32 y = jcore + 1; y < H; y++)
             {
-                b.Clear(pad + us.mRight.l - core, w - 1, y);
-                b.Row(st, j, y, 0, j.w - 1, pad + us.mRight.l - jc.back().l + Slant(st, jm, y), y);
+                const s32 o = Slant(st, y, hs.mRow);
+                b.Row(st, hc, y, (hs.mLeft.r + hs.mRight.l) / 2 + 1 + o, h.w - 1, pad + us.mRight.l - hs.mRight.l, y);
             }
             return done(b);
         }
@@ -2469,7 +2399,7 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
             }
             const s32 eTop = TopBlockEnd(st, e);
             const s32 qE = StemCoreEnd(st, e, eTop + 1);
-            const Ink eInk = InkOfImg(e), cInk = InkOfImg(c);
+            const Ink cInk = InkOfImg(c);
             const s32 cm = (st.mCapTop + st.mBase) / 2;
             const std::vector<Run> cc = Cores(st, c, cm);
             if (cc.empty())
