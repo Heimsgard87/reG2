@@ -10927,6 +10927,16 @@ void Ped::SetupFollower(const Ped* pToFollow, s32 weaponIdx)
 MATCH_FUNC(0x46e020)
 bool Ped::CanBeRecruitedToGroup(const PedGroup* pGroup) const
 {
+    #if defined(GTA2_NET_PLAY)
+    if (net::engine::GangWarfareEnabled() &&
+        mPedGroup &&
+        mPedGroup != pGroup &&
+        mPedGroup->mPedLeader &&
+        mPedGroup->mPedLeader->is_player())
+    {
+        return false;
+    }
+#endif
     return this->mPedGroup != pGroup && !this->mPlayer &&
             (PedTypeIs(ped_type::dummy_3) || (PedTypeIs(ped_type::special_ped_4) || PedTypeIs(ped_type::dummy_with_occupation_6)) && this->mOccupation == ped_ocupation_enum::special_groups_member) ?
         true :
