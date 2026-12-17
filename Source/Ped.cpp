@@ -11029,7 +11029,17 @@ void Ped::RecruitNearbyPeds(s32 desiredCount, Fix16 searchRadius)
                         pOldGroup->RemovePed(pPed);
                     }
                     mPedGroup->add_ped_to_end_of_list(pPed);
-                    pPed->SetupFollower(this, weapon_type::dual_pistol);
+                    s32 weapon = weapon_type::dual_pistol;
+
+#if defined(GTA2_NET_PLAY)
+                    if (net::engine::GangWarfareEnabled() &&
+                        is_player() && mpGang)
+                    {
+                        weapon = weapon_type::smg;
+                    }
+#endif
+
+                    pPed->SetupFollower(this, weapon);
                     if (this->mPedGroup->mCount34 == maxCount)
                     {
                         break;
