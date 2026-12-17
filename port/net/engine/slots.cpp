@@ -162,7 +162,7 @@ bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
 
     return true;
 }
-bool net::engine::SetGangRemap(const char* gangName, int remap)
+bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapon)
 {
     if (!gangName || !gGangPool_CA8 || remap < 0 || remap > 14)
     {
@@ -181,6 +181,10 @@ bool net::engine::SetGangRemap(const char* gangName, int remap)
            gangName, (int)gang->mRemap, remap);
 
     gang->SetRemap((char_type)remap);
+    gang->SetAngryWeapon(streetWeapon);
+
+    printf("gang: %.4s street weapon set to %d\n",
+       gangName, streetWeapon);
     printf("gang: %.4s weapons: basic=%u, angry=%u, hate=%u\n",
        gangName,
        (unsigned)gang->mBasicWeapon,

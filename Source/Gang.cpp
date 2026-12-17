@@ -5,6 +5,9 @@
 #include "map_0x370.hpp"
 #include "TextTable.hpp"
 #include <string.h>
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 
 DEFINE_GLOBAL(GangPool*, gGangPool_CA8, 0x67E274);
 DEFINE_STATIC_MEMBER_INIT(s32, GangPool, sGangIdx, -1, 0x6206B8);
@@ -240,6 +243,13 @@ void Gang::SetName(const char_type* pName, u8 nameLen)
 MATCH_FUNC(0x4BF0C0);
 s32 Gang::GetCurrentWeapon() const
 {
+#if defined(GTA2_NET_PLAY)
+    if (net::engine::GangWarfareEnabled())
+    {
+        return mAngryWeapon;
+    }
+#endif
+
     if (bStartNetworkGame || mAlwaysBasicWeapon)
     {
         return mBasicWeapon;

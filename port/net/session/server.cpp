@@ -13,21 +13,23 @@
 #include <stdlib.h>
 #include <string.h>
 #include <thread>
+#include "Source/enums.hpp"
 
 namespace
 {
-    struct GangChoice
+struct GangChoice
 {
     const char* name;
     int remap;
     const char* engineName;
+    int streetWeapon;
 };
 
 const GangChoice kGangChoices[] = {
-    {"zaibatsu", 8, "zaib"},
-    {"yakuza", 13, "yaku"},
-    {"loonies", 11, "loon"},
-    {"independent", 15, nullptr}
+    {"zaibatsu", 8, "zaib", weapon_type::smg},
+    {"yakuza", 13, "yaku", weapon_type::silence_smg},
+    {"loonies", 11, "loon", weapon_type::shotgun},
+    {"independent", 15, nullptr, weapon_type::pistol},
 };
 
 const GangChoice* FindGangChoice(const std::string& name)
@@ -890,7 +892,9 @@ void net::Server::StartGameOnce()
         {
             if (choice.engineName)
             {
-                engine::SetGangRemap(choice.engineName, choice.remap);
+                engine::ConfigureGang(choice.engineName,
+                      choice.remap,
+                      choice.streetWeapon);
             }
         }
     }
