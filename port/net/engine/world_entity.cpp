@@ -30,6 +30,7 @@ void net::engine::CaptureWorld(Snapshot& out)
     w.f[kWorldZoneTurn] = ZoneTurn();
     w.f[kWorldRound] = CurrentRound().number;
     w.f[kWorldWinner] = CurrentRound().winner;
+    w.f[kWorldGangWinner] = CurrentRound().gangWinner;
     w.f[kWorldSecondsLeft] = CurrentRound().secondsLeft;
     const Round& r = CurrentRound();
     w.f[kWorldPhase] = r.phase;
@@ -94,6 +95,7 @@ void net::engine::ApplyWorld(const EntityState& w)
     Round& r = CurrentRound();
     r.number = w.f[kWorldRound];
     r.winner = w.f[kWorldWinner];
+    r.gangWinner = w.f[kWorldGangWinner];
     r.secondsLeft = w.f[kWorldSecondsLeft];
     r.phase = (uint8_t)w.f[kWorldPhase];
     r.phaseLeft = w.f[kWorldPhaseLeft];

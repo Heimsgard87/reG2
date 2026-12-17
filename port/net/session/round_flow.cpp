@@ -119,7 +119,10 @@ void net::RoundFlow::FreshGame(uint32_t tick, int map, RoundActions& out)
     }
 }
 
-net::RoundActions net::RoundFlow::NewGame(uint32_t tick, int currentMap, const std::vector<RoundPlayer>& players)
+net::RoundActions net::RoundFlow::NewGame(
+    uint32_t tick,
+    int currentMap,
+    const std::vector<RoundPlayer>& players)
 {
     RoundActions out;
     mCurrentMap = currentMap;
@@ -155,7 +158,10 @@ void net::RoundFlow::Left(int slot)
     }
 }
 
-net::RoundActions net::RoundFlow::Tick(uint32_t tick, const std::vector<RoundPlayer>& players)
+net::RoundActions net::RoundFlow::Tick(
+    uint32_t tick,
+    const std::vector<RoundPlayer>& players,
+    const std::vector<RoundTeam>& teams)
 {
     RoundActions out;
     const int tps = mRules.ticksPerSecond > 0 ? mRules.ticksPerSecond : 30;
@@ -230,14 +236,25 @@ net::RoundActions net::RoundFlow::Tick(uint32_t tick, const std::vector<RoundPla
             const int elapsed = (int)((tick - mRoundStart) / tps);
             mState.secondsLeft = mRules.timeLimitMin ? (mRules.timeLimitMin * 60 > elapsed ? mRules.timeLimitMin * 60 - elapsed : 0) : 0;
             int best = 0;
-            for (const RoundPlayer& p : players)
-            {
-                best = p.in && p.score > best ? p.score : best;
-            }
+
+if (!teams.empty())
+{
+    for (const RoundTeam& team : teams)
+    {
+        best = team.score > best ? team.score : best;
+    }
+}
+else
+{
+    for (const RoundPlayer& p : players)
+    {
+        best = p.in && p.score > best ? p.score : best;
+    }
+}
             const bool reached = mRules.fragLimit > 0 && mRules.gameType != 3 && best >= mRules.fragLimit;
             if (reached || (mRules.timeLimitMin && mState.secondsLeft == 0))
             {
-                EndRound(tick, players, out);
+                EndRound(tick, players, teams, out);
             }
             break;
         }
@@ -254,8 +271,50 @@ net::RoundActions net::RoundFlow::Tick(uint32_t tick, const std::vector<RoundPla
 }
 
 // The leader wins; at the time limit a tie is a draw (the frag limit has one winner: the first to reach it)
-void net::RoundFlow::EndRound(uint32_t tick, const std::vector<RoundPlayer>& players, RoundActions& out)
+void net::RoundFlow::EndRound(
+    uint32_t tick,
+    const std::vector<RoundPlayer>& players,
+    const std::vector<RoundTeam>& teams,
+    RoundActions& out)
 {
+        mState.gangWinner = kRoundGangNone;
+
+    if (!teams.empty())
+    {
+        const RoundTeam* bestTeam = nullptr;
+        bool tied = false;
+
+        for (const RoundTeam& team : teams)
+        {
+            if (!bestTeam || team.score > bestTeam->score)
+            {
+                bestTeam = &team;
+                tied = false;
+            }
+            else if (team.score == bestTeam->score)
+            {
+                tied = true;
+            }
+        }
+
+        mState.winner = 0;
+
+        if (bestTeam && !tied)
+        {
+            mState.gangWinner = bestTeam->id;
+
+            out.notices.push_back({
+                -1,
+                bestTeam->name + " wins the round!"
+            });
+        }
+        else
+        {
+            out.notices.push_back({-1, "The gangs are tied!"});
+        }
+    }
+    else
+    {
     int best = -1, bestScore = 0, second = -1;
     for (size_t i = 0; i < players.size(); i++)
     {
@@ -281,7 +340,9 @@ void net::RoundFlow::EndRound(uint32_t tick, const std::vector<RoundPlayer>& pla
            draw ? "a draw" : (players[best].name + " (player " + std::to_string(best) + ") wins with " + std::to_string(bestScore)).c_str());
     out.notices.push_back({-1, draw ? "Round " + std::to_string(mState.number) + " is a draw"
                                     : players[best].name + " wins round " + std::to_string(mState.number)});
-    mState.winner = draw ? 0 : best + 1;
+            mState.winner = draw ? 0 : best + 1;
+    }
+
     mState.number++;
     bool person = false;
     for (const RoundPlayer& p : players)
@@ -584,6 +645,7 @@ void net::RoundFlow::Carry(VoteKind kind, int arg, uint32_t tick, RoundActions& 
         if (mState.phase == kPhasePlaying)
         {
             mState.winner = 0; // the round ends without one
+            mState.gangWinner = kRoundGangNone;
             mState.number++;
         }
         FreshGame(tick, arg, out); // the same map too: the round again, from scratch

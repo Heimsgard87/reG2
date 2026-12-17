@@ -1913,7 +1913,31 @@ void net::Client::ShowRound()
     }
     else if (results)
     {
-        lines.push_back("Round " + std::to_string(r.number - 1) + ": " + (r.winner ? engine::PlayerName(r.winner - 1) + " wins" : std::string("a draw")));
+                std::string result = "a draw";
+
+        switch (r.gangWinner)
+        {
+            case kRoundGangZaibatsu:
+                result = "Zaibatsu wins";
+                break;
+
+            case kRoundGangYakuza:
+                result = "Yakuza wins";
+                break;
+
+            case kRoundGangLoonies:
+                result = "Loonies win";
+                break;
+
+            default:
+                if (r.winner)
+                {
+                    result = engine::PlayerName(r.winner - 1) + " wins";
+                }
+                break;
+        }
+
+        lines.push_back("Round " + std::to_string(r.number - 1) + ": " + result);
         std::vector<ScoreRow> board = mResultsRows;
         const bool tag = mGameType == 3; // the longest "it" wins
         const bool points = mGameType == 2; // the most money wins

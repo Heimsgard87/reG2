@@ -79,6 +79,7 @@ net::Schema BuildSchema()
     world.fields.push_back(FieldDesc{"zone_turn", 16, true});
     world.fields.push_back(FieldDesc{"round", 16, false});
     world.fields.push_back(FieldDesc{"winner", (uint8_t)net::BitsFor(MAX_PLAYERS), false});
+    world.fields.push_back(FieldDesc{"gang_winner", 2, false});
     world.fields.push_back(FieldDesc{"seconds_left", 13, false});
     world.fields.push_back(FieldDesc{"game", 16, false});
     world.fields.push_back(FieldDesc{"seed", 32, false}); // kWorldSeed

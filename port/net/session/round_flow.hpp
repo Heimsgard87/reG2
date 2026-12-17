@@ -39,6 +39,12 @@ struct RoundPlayer
     int score = 0; // frags, or points in a points game
     bool loaded = true; // its client has the current game (it acknowledged one of its snapshots)
 };
+struct RoundTeam
+{
+    RoundGang id;
+    std::string name;
+    int score;
+};
 
 // What the server is to do after a tick or a command
 struct RoundActions
@@ -71,7 +77,9 @@ class RoundFlow
     void Start(const RoundRules& rules, const std::vector<std::string>& maps, int currentMap);
     // A new game started (a map change): its countdown, or the warmup if too few are left
     RoundActions NewGame(uint32_t tick, int currentMap, const std::vector<RoundPlayer>& players);
-    RoundActions Tick(uint32_t tick, const std::vector<RoundPlayer>& players);
+    RoundActions Tick(uint32_t tick,
+                  const std::vector<RoundPlayer>& players,
+                  const std::vector<RoundTeam>& teams = {});
     // A player's command ("/ready", "/start", "/map 2", "/kick NAME", "/yes", "/no"), at <tick>
     void Command(uint32_t tick, int slot, const std::string& text, const std::vector<RoundPlayer>& players, RoundActions& out);
     void Left(int slot); // its ready flag, votes and map choice gone
@@ -98,7 +106,10 @@ class RoundFlow
   private:
     void Enter(uint32_t tick, RoundPhase phase, RoundActions& out);
     void FreshGame(uint32_t tick, int map, RoundActions& out);
-    void EndRound(uint32_t tick, const std::vector<RoundPlayer>& players, RoundActions& out);
+    void EndRound(uint32_t tick,
+              const std::vector<RoundPlayer>& players,
+              const std::vector<RoundTeam>& teams,
+              RoundActions& out);
     void OpenVote(uint32_t tick, int slot, VoteKind kind, int arg, const std::vector<RoundPlayer>& players, RoundActions& out);
     void DecideVote(uint32_t tick, const std::vector<RoundPlayer>& players, RoundActions& out);
     void Carry(VoteKind kind, int arg, uint32_t tick, RoundActions& out);

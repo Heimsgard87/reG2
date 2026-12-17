@@ -109,6 +109,7 @@ enum WorldField
     kWorldZoneTurn = kWorldItTime + MAX_PLAYERS, // which restart zone is next (Map_0x370::GetNextZoneOfTypeRoundRobin): a respawn here goes where the server's does
     kWorldRound, // the round (rounds.cpp): its number, the last one's winner (player + 1) and the seconds left
     kWorldWinner,
+    kWorldGangWinner,
     kWorldSecondsLeft,
     kWorldGame, // the server's game since its start (GameGeneration): a client takes only its current one's
     kWorldSeed, // the seed of the entities' own random draws (port/src/rand/owner.hpp)

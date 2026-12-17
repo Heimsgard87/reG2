@@ -26,10 +26,18 @@ enum VoteKind : uint8_t
     kVoteKick = 3, // a player out (voteArg: its slot)
 };
 
+enum RoundGang : uint8_t
+{
+    kRoundGangNone = 0,
+    kRoundGangZaibatsu = 1,
+    kRoundGangYakuza = 2,
+    kRoundGangLoonies = 3,
+};
 struct RoundState
 {
     int number = 1; // the round being played (or next)
     int winner = 0; // the last round's: player index + 1, 0 none (a draw, or no round over yet)
+    int gangWinner = kRoundGangNone;
     int secondsLeft = 0; // of the round, 0: no time limit
     uint8_t phase = kPhasePlaying;
     int phaseLeft = 0; // seconds left of the warmup (0: waiting for players or for everyone ready), countdown (0: waiting

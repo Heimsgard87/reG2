@@ -23,13 +23,14 @@ struct GangChoice
     int remap;
     const char* engineName;
     int streetWeapon;
+    net::RoundGang roundId;
 };
 
 const GangChoice kGangChoices[] = {
-    {"zaibatsu", 8, "zaib", weapon_type::smg},
-    {"yakuza", 13, "yaku", weapon_type::silence_smg},
-    {"loonies", 11, "loon", weapon_type::shotgun},
-    {"independent", 15, nullptr, weapon_type::pistol},
+    {"zaibatsu", 8, "zaib", weapon_type::smg, net::kRoundGangZaibatsu},
+    {"yakuza", 13, "yaku", weapon_type::silence_smg, net::kRoundGangYakuza},
+    {"loonies", 11, "loon", weapon_type::shotgun, net::kRoundGangLoonies},
+    {"independent", 15, nullptr, weapon_type::pistol, net::kRoundGangNone},
 };
 
 const GangChoice* FindGangChoice(const std::string& name)
@@ -1198,7 +1199,24 @@ void net::Server::RunRounds(const Snapshot& world)
         return;
     }
     const int before = mRounds.State().number;
-    const RoundActions actions = mRounds.Tick(mTick, mRoundPlayers);
+        std::vector<RoundTeam> teams;
+
+    if (mConfig.game.gangWarfare)
+    {
+        for (const GangChoice& choice : kGangChoices)
+        {
+            if (choice.roundId != kRoundGangNone)
+            {
+                teams.push_back({
+                    choice.roundId,
+                    choice.name,
+                    mGangScores[choice.name]
+                });
+            }
+        }
+    }
+
+    const RoundActions actions = mRounds.Tick(mTick, mRoundPlayers, teams);
     if (mRounds.State().number != before)
     {
         printf("net: round %d's scores:%s\n", before, Scoreboard(world).c_str());
@@ -1265,7 +1283,7 @@ void net::Server::OnCommand(int slot, BitReader& r)
         Notice(slot, scores);
         return;
     }
-    
+
     if (mConfig.game.gangWarfare && text == "/gangstatus")
     {
         Notice(slot, "Current affiliation: " + mSlots[slot].gangAffiliation);
