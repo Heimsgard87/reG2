@@ -139,15 +139,17 @@ void ScriptThread::MissionFailOnDeathOrArrest()
             return;
         }
 #if defined(GTA2_PORT)
-        // Port: a job runs in a GOSUB (launch_mission); a thread with none (a kill frenzy's, a phone's) leaves the
-        // failure to the job's thread instead of ending at its RETURN and running command 0xFFFF (a NULL read).
-        if (mGosubStack->mCount == 0)
+        // Port: a launched job is failed by its own thread, from its main GOSUB as the original's depth 2 assumes. The
+        // first thread updated (a newer one: a frenzy's, a mod's) would take the failure, and the job would go on.
+        const u8 depth = PortRetry::JobFailDepth(this);
+        if (!depth)
         {
             return;
         }
-#endif
-
+        mGosubStack->FreeToDepth(depth);
+#else
         mGosubStack->PopToDepth(2);
+#endif
         Handle_RETURN();
 
         s32 msg_offset;
