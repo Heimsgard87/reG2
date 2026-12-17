@@ -2122,9 +2122,29 @@ bool Ped::HandlePedHitByObject(Object* pObj)
         s32 ped_id = gPedRefTable_7F8->GetPedId(pObj->GetPedRefIdx());
         if (ped_id)
         {
-            pBlamedPed = gPedManager->PedById(ped_id);
+                        pBlamedPed = gPedManager->PedById(ped_id);
             if (pBlamedPed)
             {
+#if defined(GTA2_NET_PLAY)
+                if (net::engine::GangWarfareEnabled())
+                {
+                    printf("gang hit: model=%d, same faction=%d\n",
+                           (int)pObj->mModel,
+                           (int)(mpGang && mpGang == pBlamedPed->mpGang));
+                }
+
+                if (net::engine::GangWarfareEnabled() &&
+                    pBlamedPed != this &&
+                    mpGang &&
+                    mpGang == pBlamedPed->mpGang &&
+                    (pObj->mModel == objects::pistol_bullet_265 ||
+                     pObj->mModel == objects::machine_gun_bullet_254 ||
+                     pObj->mModel == objects::shotgun_bullet_192))
+                {
+                    printf("gang hit: friendly fire blocked\n");
+                    return true;
+                }
+#endif
                 if (pBlamedPed->IsPedAThreat_Inline_465D00(this) || this == pBlamedPed->mInternalTargetPed)
                 {
                     if (pBlamedPed->mBf21C.bWeaponChosen)
