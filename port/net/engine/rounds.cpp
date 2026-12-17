@@ -13,6 +13,25 @@
 #include <stdio.h>
 #include <string.h>
 
+namespace
+{
+    net::engine::GangFragHook gGangFragHook = nullptr;
+    void* gGangFragUser = nullptr;
+}
+
+void net::engine::SetGangFragHook(GangFragHook hook, void* user)
+{
+    gGangFragHook = hook;
+    gGangFragUser = user;
+}
+
+void net::engine::ReportGangFrag(int killer, int victim)
+{
+    if (gGangFragHook)
+    {
+        gGangFragHook(killer, victim, gGangFragUser);
+    }
+}
 net::engine::Round& net::engine::CurrentRound()
 {
     static Round round;

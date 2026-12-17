@@ -4,6 +4,9 @@
 #include "Globals.hpp"
 #include "Player.hpp"
 #include "registry.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 
 DEFINE_GLOBAL(GameSession, gGameSession, 0x67E8E0);
 EXTERN_GLOBAL_ARRAY(wchar_t, gEmptyWStr, 2);
@@ -391,6 +394,14 @@ void GameSession::UpdateFrags(u8 player_killer_idx, u8 player_victim_idx)
     {
         mFragsList[player_killer_idx]++;
         pPlayer->mScores.ChangeFragsByAmount(1);
+
+#if defined(GTA2_NET_PLAY)
+        if (net::engine::GangWarfareEnabled())
+        {
+            net::engine::ReportGangFrag(player_killer_idx,
+                                        player_victim_idx);
+        }
+#endif
     }
 }
 

@@ -266,6 +266,15 @@ bool net::Server::Start(const ServerConfig& config, std::string* error)
     mPrint.gmp = engine::DataFileCrc(mConfig.game.gmp);
     mPrint.sty = engine::DataFileCrc(mConfig.game.sty);
     mPrint.scr = engine::DataFileCrc(mConfig.game.scr);
+        if (mConfig.game.gangWarfare)
+    {
+        engine::SetGangFragHook(
+            [](int killer, int victim, void* user)
+            {
+                static_cast<Server*>(user)->OnGangFrag(killer, victim);
+            },
+            this);
+    }
     printf("net: server on port %u, %d player slots, %s, reG2 %s\n", config.port, config.slots, config.game.scr.c_str(), config.build.c_str());
     return true;
 }
@@ -888,6 +897,8 @@ void net::Server::StartGameOnce()
 
     if (mConfig.game.gangWarfare)
     {
+        mGangScores.clear();
+
         for (const GangChoice& choice : kGangChoices)
         {
             if (choice.engineName)
@@ -1202,8 +1213,9 @@ void net::Server::Carry(const RoundActions& actions)
     {
         Notice(n.first, n.second);
     }
-    if (actions.newRound)
+        if (actions.newRound)
     {
+        mGangScores.clear();
         engine::NewRound();
     }
     if (actions.kick >= 0)
@@ -1236,6 +1248,24 @@ void net::Server::OnCommand(int slot, BitReader& r)
         return;
     }
 
+        if (mConfig.game.gangWarfare && text == "/gangscore")
+    {
+        std::string scores = "Gang scores:";
+
+        for (const GangChoice& choice : kGangChoices)
+        {
+            if (choice.engineName)
+            {
+                scores += " ";
+                scores += choice.name;
+                scores += ": " + std::to_string(mGangScores[choice.name]);
+            }
+        }
+
+        Notice(slot, scores);
+        return;
+    }
+    
     if (mConfig.game.gangWarfare && text == "/gangstatus")
     {
         Notice(slot, "Current affiliation: " + mSlots[slot].gangAffiliation);
@@ -1442,6 +1472,7 @@ void net::Server::ChangeToMap(int map)
 
 void net::Server::Shutdown()
 {
+        engine::SetGangFragHook(nullptr, nullptr);
     if (!mTransport)
     {
         return;
@@ -1543,6 +1574,41 @@ void net::Server::MaintainGangFactions()
                 (int)i, choice->remap, choice->engineName);
         }
     }
+}
+void net::Server::OnGangFrag(int killer, int victim)
+{
+    if (!mStarted ||
+        engine::MapChangePending() ||
+        engine::CurrentRound().phase != kPhasePlaying)
+    {
+        return;
+    }
+
+    if (killer < 0 || killer >= (int)mSlots.size() ||
+        victim < 0 || victim >= (int)mSlots.size())
+    {
+        return;
+    }
+
+    if (!mSlots[killer].used || !mSlots[victim].used)
+    {
+        return;
+    }
+
+    const std::string& killerGang = mSlots[killer].gangAffiliation;
+    const std::string& victimGang = mSlots[victim].gangAffiliation;
+
+    if (killerGang == "independent" ||
+        victimGang == "independent" ||
+        killerGang == victimGang)
+    {
+        return;
+    }
+
+    int score = ++mGangScores[killerGang];
+
+    printf("gang score: %s now has %d points\n",
+           killerGang.c_str(), score);
 }
 void net::Server::RunGangRecruitment()
 {

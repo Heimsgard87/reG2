@@ -125,6 +125,7 @@ class Server
     void RunRounds(const Snapshot& world); // the round flow's tick and what it asks for
     void MaintainGangFactions();
     void RunGangRecruitment();
+    void OnGangFrag(int killer, int victim);
     void OnCommand(int slot, BitReader& r);
     void ReportSent(int slot, const std::string& text);
     void Carry(const RoundActions& actions);
@@ -155,6 +156,7 @@ class Server
     Arena mArena;
     RoundFlow mRounds;
     std::vector<RoundPlayer> mRoundPlayers; // as of the last frame, for commands between frames
+    std::map<std::string, int> mGangScores;
     std::map<std::string, uint32_t> mBanned; // kicked names, until this tick
     size_t mMap = 0; // in mConfig.voteMaps
     uint32_t mSession = 0; // this run's (the welcome's)
