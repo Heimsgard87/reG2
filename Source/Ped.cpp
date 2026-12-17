@@ -3876,16 +3876,29 @@ void Ped::Occupation_AI()
                 Ped::ForceDoNothing();
             }
             break;
-        case ped_ocupation_enum::armed_gang_member_19:
-            if (mInternalObjective == objectives_enum::kill_char_on_foot_20 && mpGang != NULL && mInternalTargetPed->is_player())
-            {
-                u8 player_idx = mInternalTargetPed->mPlayer->get_idx();
-                if (!mpGang->IsRespectNegativeForPlayer(player_idx))
-                {
-                    Ped::SetObjective2(objectives_enum::no_obj_0);
-                }
-            }
-            break;
+  case ped_ocupation_enum::armed_gang_member_19:
+    if (mInternalObjective == objectives_enum::kill_char_on_foot_20 && mpGang != NULL && mInternalTargetPed->is_player())
+    {
+        u8 player_idx = mInternalTargetPed->mPlayer->get_idx();
+
+        bool hostile = mpGang->IsRespectNegativeForPlayer(player_idx);
+
+#if defined(GTA2_NET_PLAY)
+        if (net::engine::GangWarfareEnabled() && mInternalTargetPed->mpGang)
+        {
+            const Gang* targetGang = mInternalTargetPed->mpGang;
+
+            hostile = mpGang != targetGang &&
+                      mpGang->IsHostileToGang(targetGang->mGangIdx);
+        }
+#endif
+
+        if (!hostile)
+        {
+            Ped::SetObjective2(objectives_enum::no_obj_0);
+        }
+    }
+    break;
         case ped_ocupation_enum::scared_driver_50:
             if (mObjective > objectives_enum::no_obj_0)
             {
