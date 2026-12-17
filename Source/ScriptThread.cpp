@@ -138,6 +138,14 @@ void ScriptThread::MissionFailOnDeathOrArrest()
         {
             return;
         }
+#if defined(GTA2_PORT)
+        // Port: a job runs in a GOSUB (launch_mission); a thread with none (a kill frenzy's, a phone's) leaves the
+        // failure to the job's thread instead of ending at its RETURN and running command 0xFFFF (a NULL read).
+        if (mGosubStack->mCount == 0)
+        {
+            return;
+        }
+#endif
 
         mGosubStack->PopToDepth(2);
         Handle_RETURN();
