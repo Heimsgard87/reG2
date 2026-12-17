@@ -181,6 +181,11 @@ bool net::engine::SetGangRemap(const char* gangName, int remap)
            gangName, (int)gang->mRemap, remap);
 
     gang->SetRemap((char_type)remap);
+    printf("gang: %.4s weapons: basic=%u, angry=%u, hate=%u\n",
+       gangName,
+       (unsigned)gang->mBasicWeapon,
+       (unsigned)gang->mAngryWeapon,
+       (unsigned)gang->mHateWeapon);
 
     return true;
 }
@@ -211,7 +216,7 @@ bool net::engine::RecruitPlayerGang(int slot)
         return false;
     }
 
-    ped->RecruitNearbyPeds(6, Fix16(8));
+    ped->RecruitNearbyPeds(6, Fix16(4));
 
     return true;
 }
