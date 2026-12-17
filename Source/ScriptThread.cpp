@@ -6834,10 +6834,10 @@ void ScriptThread::Handle_DO_BASIC_KF()
                 gRoot_sound.PlayVoice(voice_line::frenzyfail_18);
 #if defined(GTA2_PORT)
                 // Port: FRENZY RESPAWN, a failed frenzy comes back on the map, as a failed job's phone stays. Its thread
-                // ends as at its RETURN, before Downtown's tank frenzies lock their tank.
+                // returns at once, before Downtown's tank frenzies lock their tank; a GOSUB's caller goes on, as at a RETURN.
                 if (PortRetry::FrenzyFailed(gBasePtr->mCmdThis))
                 {
-                    ScriptThread::EndCmd();
+                    ScriptThread::Handle_RETURN();
                     return;
                 }
 #endif
