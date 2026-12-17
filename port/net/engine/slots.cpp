@@ -162,6 +162,28 @@ bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
 
     return true;
 }
+bool net::engine::SetGangRemap(const char* gangName, int remap)
+{
+    if (!gangName || !gGangPool_CA8 || remap < 0 || remap > 14)
+    {
+        return false;
+    }
+
+    Gang* gang = gGangPool_CA8->FindGangByName(
+        reinterpret_cast<const char_type*>(gangName));
+
+    if (!gang || !gang->mUsed)
+    {
+        return false;
+    }
+
+    printf("gang: %.4s territorial remap %d -> %d\n",
+           gangName, (int)gang->mRemap, remap);
+
+    gang->SetRemap((char_type)remap);
+
+    return true;
+}
 bool net::engine::RecruitPlayerGang(int slot)
 {
     if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))

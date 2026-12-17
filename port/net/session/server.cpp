@@ -883,6 +883,17 @@ void net::Server::StartGameOnce()
     {
         return;
     }
+
+    if (mConfig.game.gangWarfare)
+    {
+        for (const GangChoice& choice : kGangChoices)
+        {
+            if (choice.engineName)
+            {
+                engine::SetGangRemap(choice.engineName, choice.remap);
+            }
+        }
+    }
     // The map script made a ped for every slot: those without a client are out, ped and all, until one joins
     for (size_t i = 0; i < mSlots.size(); i++)
     {

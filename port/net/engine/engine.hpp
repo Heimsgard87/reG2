@@ -203,6 +203,7 @@ std::string SpawnStats(); // for the log: the ambient traffic and peds, the movi
 void SetPlayerName(int slot, const char* name);
 bool SetPlayerRemap(int slot, int remap);
 bool SetPlayerFaction(int slot, int remap, const char* gangName);
+bool SetGangRemap(const char* gangName, int remap);
 bool RecruitPlayerGang(int slot);
 bool PlayerHornActive(int slot);
 std::string PlayerName(int slot); // as the game shows it
