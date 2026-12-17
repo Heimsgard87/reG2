@@ -7755,6 +7755,11 @@ void ScriptThread::InitThread(char_type flags, u16 start_cmd)
     mExecFlag = 0;
     mCondResult = false;
     mStopped = 0;
+#if defined(GTA2_PORT)
+    // Port: a pool slot keeps the GOSUB frames of a thread that ended inside a GOSUB; the new thread's RETURN would go
+    // back to that thread's line.
+    mGosubStack->FreeToDepth(0);
+#endif
 }
 
 MATCH_FUNC(0x511960)
