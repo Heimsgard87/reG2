@@ -6945,6 +6945,12 @@ void ScriptThread::PreExecOpCode()
         SCR_CMD_HEADER* pCmd = gScriptManager->GetBasePointer(mNextCmd);
         gBasePtr = static_cast<SCR_POINTER*>(pCmd);
 #if defined(GTA2_PORT)
+        // Port: the thread ended inside an EXEC block (or is at a line its script lacks): nothing runs, the block stops.
+        if (!pCmd)
+        {
+            mExecFlag = 0;
+            return;
+        }
         // Port: a network client steps over what the server's script makes or changes for everyone (port/net)
         if (gPortScriptCommandRuns && !gPortScriptCommandRuns(pCmd->mType))
         {
@@ -7702,6 +7708,16 @@ bool ScriptThread::PoolUpdate()
 
     ScriptThread::MissionFailOnDeathOrArrest();
 
+#if defined(GTA2_PORT)
+    // Port: a thread with no line to run (ended by the failure above, or at a line its script lacks) ends as at
+    // LEVELEND instead of reading a NULL command.
+    if (!pCmd || !gScriptManager->GetBasePointer(mNextCmd))
+    {
+        mExecFlag = 0;
+        return true;
+    }
+#endif
+
     if (pCmd->mType == SCRCMD_START_EXEC)
     {
         do
@@ -7718,6 +7734,12 @@ bool ScriptThread::PoolUpdate()
             while (true) // execute commands in the same frame
             {
                 SCR_CMD_HEADER* pCurrentCmd = gScriptManager->GetBasePointer(mNextCmd);
+#if defined(GTA2_PORT)
+                if (!pCurrentCmd)
+                {
+                    break; // a line its script lacks: PoolUpdate ends the thread next
+                }
+#endif
                 ScriptThread::PreExecOpCode();
 
                 //  If the script has reached a command out of the WHILE_EXEC block, or if it reaches LEVELEND
