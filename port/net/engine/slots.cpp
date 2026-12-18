@@ -381,7 +381,17 @@ void net::engine::LogGangRestartZones()
 void net::engine::PutInGame(int slot, bool freshScore)
 {
     Player* p = GetPlayer(slot);
-    gmp_map_zone* zone = gMap_0x370->GetNextZoneOfTypeRoundRobin(0x10); // a Restart zone, round robin
+gmp_map_zone* zone;
+
+if (GangWarfareEnabled() && p && p->mInUse && p->mPlayerPed)
+{
+    zone = gMap_0x370->GetNextGangRestartZone(
+        p->mPlayerPed->mpGang);
+}
+else
+{
+    zone = gMap_0x370->GetNextZoneOfTypeRoundRobin(0x10);
+}
     if (!p || !zone)
     {
         return;

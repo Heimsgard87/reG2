@@ -922,13 +922,33 @@ void net::Server::StartGameOnce()
             engine::NeverInGame((int)i); // and its ped
         }
         else
+{
+    if (mSlots[i].peer == kArenaPeer)
+    {
+        engine::PutInGame((int)i, true);
+    }
+
+    engine::SetPlayerName((int)i, mSlots[i].name.c_str());
+
+    if (mConfig.game.gangWarfare &&
+        mSlots[i].gangAffiliation != "independent")
+    {
+        const GangChoice* choice =
+            FindGangChoice(mSlots[i].gangAffiliation);
+
+        if (choice && choice->engineName &&
+            engine::SetPlayerFaction(
+                (int)i, choice->remap, choice->engineName))
         {
-            if (mSlots[i].peer == kArenaPeer)
-            {
-                engine::PutInGame((int)i, true);
-            }
-            engine::SetPlayerName((int)i, mSlots[i].name.c_str());
+            engine::PutInGame((int)i, false);
+
+            engine::SetPlayerFaction(
+                (int)i, choice->remap, choice->engineName);
+
+            mSlots[i].gangDeployed = true;
         }
+    }
+}
     }
     if (mConfig.seed)
     {
@@ -1309,8 +1329,21 @@ void net::Server::OnCommand(int slot, BitReader& r)
         }
 
         mSlots[slot].gangAffiliation = requested;
-        Notice(slot, "New affiliation: " + requested);
-        return;
+
+if (choice->engineName &&
+    !mSlots[slot].gangDeployed &&
+    !engine::MapChangePending())
+{
+    mSlots[slot].gangDeployed = true;
+
+    engine::PutInGame(slot, false);
+
+    engine::SetPlayerFaction(
+        slot, choice->remap, choice->engineName);
+}
+
+Notice(slot, "New affiliation: " + requested);
+return;
     }
 
     if (mConfig.game.gangWarfare && text == "/recruit")

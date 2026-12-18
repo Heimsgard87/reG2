@@ -105,6 +105,17 @@ std::vector<net::SpawnPlace> OtherPlayers(int slot)
 bool StartBlock(Ped* ped, gmp_map_zone* zone, s32* x, s32* y, s32* z)
 {
     const int slot = SlotOf(NULL, ped);
+
+    // Gang Warfare: respect the selected faction restart zone.
+    if (net::engine::GangWarfareEnabled() &&
+        slot >= 0 && ped && ped->mpGang && zone)
+    {
+        if (SlotBlock({zone}, 0, slot, x, y, z))
+        {
+            return true;
+        }
+    }
+
     const std::vector<gmp_map_zone*> zones = RestartZones();
     for (size_t i = 0; slot >= 0 && i < zones.size(); i++)
     {
