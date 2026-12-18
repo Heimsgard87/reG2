@@ -7,7 +7,6 @@
 #include "sprite.hpp"
 #include "memory.hpp"
 #if defined(GTA2_PORT)
-#include "../port/src/glyphs.hpp"
 #include "../port/src/player_looks.hpp"
 #endif
 
@@ -270,8 +269,6 @@ void TextureCache::LoadStyleTextures()
                 pgbh_RegisterTexture(pSpriteIndex->mWidth, pSpriteIndex->mHeight, pSpriteIndex->mpData, mPalCount++, 1);
         }
     }
-    // Port: the letters the fonts lack, in the fonts' palettes.
-    PortGlyphs::RegisterTextures(this);
 #endif
 }
 
