@@ -354,10 +354,13 @@ bool CarryOutDeath(int i, Player* p, Ped* ped, const net::EntityState& e)
 void RetargetEntering(Ped* ped, Car* serverTarget, const net::EntityState& e)
 {
     if (serverTarget && serverTarget->mCarSprite && !ped->mCar && !ped->isDead() && !(e.f[kPlayerState] & kPlayerDead) &&
-        ped->get_objective() == objectives_enum::enter_car_as_driver_35 && ped->mTargetObjectiveCar != serverTarget &&
+        ped->get_objective() == objectives_enum::enter_car_as_driver_35 && (ped->mTargetObjectiveCar != serverTarget ||
+ (ped->mEnterCarAsPassenger != 0) !=
+ ((e.f[kPlayerState] & kPlayerPassenger) != 0)) &&
         ped->mPedState1 != ped_state_1::entering_car_3)
     {
-        StartEntering(ped, serverTarget);
+        StartEntering(ped, serverTarget,
+              (e.f[kPlayerState] & kPlayerPassenger) != 0);
     }
 }
 
@@ -374,11 +377,28 @@ void SettleCar(Player* p, Ped* ped, const net::EntityState& e)
         return;
     }
     Car* serverCar = RefCar(e.f[kPlayerCar]);
-    if (serverCar && ped->mCar != serverCar)
+
+const bool passenger =
+    (e.f[kPlayerState] & kPlayerPassenger) != 0;
+
+if (serverCar && passenger)
+{
+    if (!IsPassengerOf(ped, serverCar))
     {
-        const GridCheck check("forcing into a car", serverCar);
-        ForceIntoCar(ped, serverCar);
+        const GridCheck check("forcing into a passenger seat",
+                              serverCar);
+
+        ForceIntoCarAsPassenger(ped, serverCar);
     }
+}
+else if (serverCar &&
+         (ped->mCar != serverCar ||
+          (!serverCar->IsTrainModel() &&
+           IsPassengerOf(ped, serverCar))))
+{
+    const GridCheck check("forcing into a car", serverCar);
+    ForceIntoCar(ped, serverCar);
+}
     else if (!e.f[kPlayerCar] && ped->mCar)
     {
         Car* was = ped->mCar;
@@ -400,7 +420,8 @@ bool MovePlayer(Ped* ped, const net::EntityState& e)
     {
         // A train's carriage is where its train puts it (trains.cpp): moved to a player the server has elsewhere, its
         // lead would leave the rails
-        if (!ped->mCar->IsTrainModel())
+        if (!ped->mCar->IsTrainModel() &&
+    !ped->mEnterCarAsPassenger)
         {
             MoveCar(ped->mCar, x, y, z, rot);
         }
@@ -425,7 +446,8 @@ void StartTransition(Player* p, Ped* ped, Car* serverTarget, const net::EntitySt
     Car* car = ped->mCar;
     if (!car && serverTarget && serverTarget->mCarSprite && !(e.f[kPlayerState] & kPlayerLeaving) && ped->mGameObject)
     {
-        StartEntering(ped, serverTarget);
+        StartEntering(ped, serverTarget,
+              (e.f[kPlayerState] & kPlayerPassenger) != 0);
     }
     else if (car && (e.f[kPlayerState] & kPlayerLeaving) && RefCar(e.f[kPlayerCar]) == car && car->CanExitCar())
     {
@@ -502,8 +524,20 @@ void net::engine::CapturePlayer(int i, Snapshot& out)
         e.f[kPlayerAmmo0 + w] = p->mWeapons[w] ? p->mWeapons[w]->mAmmo : 0;
     }
     e.f[kPlayerCar] = CarRef(ped->mCar);
-    e.f[kPlayerState] = (InCarTransition(ped) ? kPlayerTransition : 0) | (ped->isDead() ? kPlayerDead : 0) | (LeavingCar(ped) ? kPlayerLeaving : 0) |
-                         (ped->mBf21C.bOnFire ? kPlayerOnFire : 0);
+
+const bool passenger =
+    ped->mEnterCarAsPassenger &&
+    ((ped->mCar && !ped->mCar->IsTrainModel()) ||
+     (ped->get_objective() == objectives_enum::enter_car_as_driver_35 &&
+      ped->mTargetObjectiveCar &&
+      !ped->mTargetObjectiveCar->IsTrainModel()));
+
+e.f[kPlayerState] =
+    (InCarTransition(ped) ? kPlayerTransition : 0) |
+    (ped->isDead() ? kPlayerDead : 0) |
+    (LeavingCar(ped) ? kPlayerLeaving : 0) |
+    (ped->mBf21C.bOnFire ? kPlayerOnFire : 0) |
+    (passenger ? kPlayerPassenger : 0);
     e.f[kPlayerTarget] = ped->get_objective() == objectives_enum::enter_car_as_driver_35 ? CarRef(ped->mTargetObjectiveCar) : 0;
     PackName(p, e);
     PackChat(p, e);

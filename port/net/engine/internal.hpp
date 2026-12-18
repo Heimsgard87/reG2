@@ -95,6 +95,7 @@ enum PlayerState
     kPlayerDead = 2,
     kPlayerLeaving = 4, // getting out of one (LeavingCar)
     kPlayerOnFire = 8, // burning (Ped::mBf21C.bOnFire)
+    kPlayerPassenger = 16, // the player occupies a passenger seat
 };
 enum WorldField
 {
@@ -437,7 +438,7 @@ bool IsPassengerOf(Ped* ped, Car* car); // sitting in it as a passenger
 bool PassengerThere(const EntityState& e); // a snapshot ped with a car: a passenger, not its driver (ped_state.cpp)
 void ForceOutOfCar(Ped* ped, const Fix16& x, const Fix16& y, const Fix16& z, const Ang16& rot);
 void ForceOutBesideCar(Ped* ped, Car* car); // out at the car's side (a car's driver needn't point back to it)
-void StartEntering(Ped* ped, Car* car);
+void StartEntering(Ped* ped, Car* car, bool passenger = false);
 void StartLeaving(Ped* ped);
 // Pulled out at its door as the jacker's char does it (Char::UpdateCharB4), its char made at x, y, z
 void StartPulledOut(Ped* ped, Car* car, int door, const Fix16& x, const Fix16& y, const Fix16& z);
