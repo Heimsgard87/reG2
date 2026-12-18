@@ -1428,30 +1428,62 @@ void Player::HandleControls(Ped* pPed)
                     pPed->SetTargetObjectiveCar(pCar);
 
 #if defined(GTA2_NET_PLAY)
-if (bStartNetworkGame &&
-    !pCar->IsTrainModel() &&
-    pCar->mDriver &&
-    pCar->mDriver != pPed &&
-    pCar->mDriver->is_player())
-{
-    if (pCar->GetMaxPassengers() <= 0 ||
-        pCar->GetDoorCount() <= 1 ||
-        !pCar->mPassengersList.HasNoPeds())
-    {
-        pPed->SetObjective(objectives_enum::no_obj_0);
-        pPed->SetObjective2(objectives_enum::no_obj_0);
-        return;
-    }
+                    bool passenger = false;
 
-    pPed->set_enter_car_as_passenger(1);
-    pPed->set_target_car_door(1);
-}
-else
+                    if (bStartNetworkGame &&
+                        !pCar->IsTrainModel() &&
+                        pCar->mDriver &&
+                        pCar->mDriver != pPed &&
+                        pCar->mDriver->is_player() &&
+                        pCar->GetDoorCount() > 1)
+                    {
+                        u8 nearestDoor = 0;
+
+                        Fix16 doorX;
+                        Fix16 doorY;
+
+                        pCar->GetDoorWorldPosition(0, &doorX, &doorY);
+
+                        Fix16 bestDistance = Fix16::Max(
+                            Fix16::Abs(doorX - pPed->mCam.x),
+                            Fix16::Abs(doorY - pPed->mCam.y));
+
+                        for (u8 door = 1;
+                             door < pCar->GetDoorCount();
+                             ++door)
+                        {
+                            pCar->GetDoorWorldPosition(
+                                door, &doorX, &doorY);
+
+                            Fix16 distance = Fix16::Max(
+                                Fix16::Abs(doorX - pPed->mCam.x),
+                                Fix16::Abs(doorY - pPed->mCam.y));
+
+                            if (distance < bestDistance)
+                            {
+                                bestDistance = distance;
+                                nearestDoor = door;
+                            }
+                        }
+
+                        passenger = nearestDoor != 0;
+
+                        if (passenger &&
+                            (pCar->GetMaxPassengers() <= 0 ||
+                             !pCar->mPassengersList.HasNoPeds()))
+                        {
+                            pPed->SetObjective(objectives_enum::no_obj_0);
+                            pPed->SetObjective2(objectives_enum::no_obj_0);
+                            return;
+                        }
+                    }
+
+                    pPed->set_enter_car_as_passenger(passenger ? 1 : 0);
+                    pPed->set_target_car_door(passenger ? 1 : 0);
+#else
+                    pPed->set_enter_car_as_passenger(0);
+                    pPed->set_target_car_door(0);
 #endif
-{
-    pPed->set_enter_car_as_passenger(0);
-    pPed->set_target_car_door(0);
-}
                 }
             }
         }
