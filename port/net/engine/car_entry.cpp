@@ -95,13 +95,16 @@ void net::engine::ForceOutBesideCar(Ped* ped, Car* car)
 }
 
 // As the enter key starts it (Player::HandleControls): the game walks the ped to the door and in
-void net::engine::StartEntering(Ped* ped, Car* car)
+void net::engine::StartEntering(Ped* ped, Car* car, bool passenger)
 {
     ped->SetObjective2(objectives_enum::no_obj_0);
-    ped->SetObjective(car->IsTrainModel() ? objectives_enum::enter_train_37 : objectives_enum::enter_car_as_driver_35);
+    ped->SetObjective(car->IsTrainModel()
+                          ? objectives_enum::enter_train_37
+                          : objectives_enum::enter_car_as_driver_35);
+
     ped->SetTargetObjectiveCar(car);
-    ped->set_enter_car_as_passenger(0);
-    ped->set_target_car_door(0);
+    ped->set_enter_car_as_passenger(passenger ? 1 : 0);
+    ped->set_target_car_door(passenger ? 1 : 0);
 }
 
 void net::engine::StartLeaving(Ped* ped)
@@ -114,7 +117,14 @@ void net::engine::StartLeaving(Ped* ped)
 
 void net::engine::ForceIntoCar(Ped* ped, Car* car)
 {
-    if (!car || !car->mCarSprite || (ped->mCar == car && ped->mPedState1 == ped_state_1::in_car_10))
+    const bool changingSeat =
+    car && !car->IsTrainModel() &&
+    ped->mPlayer && IsPassengerOf(ped, car);
+
+if (!car || !car->mCarSprite ||
+    (ped->mCar == car &&
+     ped->mPedState1 == ped_state_1::in_car_10 &&
+     !changingSeat))
     {
         return; // no car to get into (one being despawned has no sprite)
     }
@@ -152,9 +162,14 @@ void net::engine::ForceIntoCar(Ped* ped, Car* car)
             ForceOutBesideCar(driver, car);
         }
     }
-    DropChar(ped);
-    ped->mCar = car;
-    ped->mEnterCarAsPassenger = 0;
+    if (changingSeat)
+{
+    car->mPassengersList.RemovePed_471240(ped);
+}
+
+DropChar(ped);
+ped->mCar = car;
+ped->mEnterCarAsPassenger = 0;
     // Nothing left to do on foot: both its objective and the internal one (a walk to a point would run on without
     // a char, Ped::WalkToTargetPoint). Before the states: no objective is a walk (ChangePedStatesByMode),
     // and after them a ped sat in its car walking, its AI never driving again (a police car's crew)

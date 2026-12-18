@@ -1426,8 +1426,32 @@ void Player::HandleControls(Ped* pPed)
                     }
 
                     pPed->SetTargetObjectiveCar(pCar);
-                    pPed->set_enter_car_as_passenger(0);
-                    pPed->set_target_car_door(0);
+
+#if defined(GTA2_NET_PLAY)
+if (bStartNetworkGame &&
+    !pCar->IsTrainModel() &&
+    pCar->mDriver &&
+    pCar->mDriver != pPed &&
+    pCar->mDriver->is_player())
+{
+    if (pCar->GetMaxPassengers() <= 0 ||
+        pCar->GetDoorCount() <= 1 ||
+        !pCar->mPassengersList.HasNoPeds())
+    {
+        pPed->SetObjective(objectives_enum::no_obj_0);
+        pPed->SetObjective2(objectives_enum::no_obj_0);
+        return;
+    }
+
+    pPed->set_enter_car_as_passenger(1);
+    pPed->set_target_car_door(1);
+}
+else
+#endif
+{
+    pPed->set_enter_car_as_passenger(0);
+    pPed->set_target_car_door(0);
+}
                 }
             }
         }
