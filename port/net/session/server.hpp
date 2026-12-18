@@ -61,6 +61,8 @@ class Server
         std::string gangAffiliation = "independent";
         bool gangDeployed = false;
         bool hornWasActive = false;
+        bool gangRecruitAttempted = false;
+uint32_t lastGangRecruitTick = 0;
         bool bot = false; // a bot client's (its hello): it plays but doesn't vote; kept with the name of one that left
         uint32_t token = 0; // the welcome's: a reconnect shows it to have this slot back as it was
         uint32_t joined = 0; // mJoins at its welcome
@@ -126,6 +128,7 @@ class Server
     void RunRounds(const Snapshot& world); // the round flow's tick and what it asks for
     void MaintainGangFactions();
     void RunGangRecruitment();
+    void TryGangRecruitment(int slot, bool notify);
     void OnGangFrag(int killer, int victim);
     void OnCommand(int slot, BitReader& r);
     void ReportSent(int slot, const std::string& text);

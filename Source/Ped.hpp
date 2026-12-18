@@ -351,6 +351,11 @@ class Ped
     EXPORT void SetupFollower(const Ped* pToFollow, s32 weaponIdx);
     EXPORT bool CanBeRecruitedToGroup(const PedGroup* pGroup) const;
     EXPORT void RecruitNearbyPeds(s32 desiredCount, Fix16 searchRadius);
+    #if defined(GTA2_NET_PLAY)
+    EXPORT void RecruitNearbyPedsWithWeapon(s32 desiredCount,
+                                          Fix16 searchRadius,
+                                          s32 weapon);
+#endif
     EXPORT void SpawnPedGroupFollowers(u8 total);
     EXPORT u8 get_wanted_star_count() const;
     EXPORT void set_wanted_level(u16 wanted);

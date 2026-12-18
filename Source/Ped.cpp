@@ -10992,7 +10992,26 @@ static inline void ComputeRecruitPrism(Fix16_Rect& r, Fix16 x, Fix16 y, Fix16 of
 }
 
 MATCH_FUNC(0x46e080)
+#if defined(GTA2_NET_PLAY)
 void Ped::RecruitNearbyPeds(s32 desiredCount, Fix16 searchRadius)
+{
+    s32 weapon = weapon_type::dual_pistol;
+
+    if (net::engine::GangWarfareEnabled() &&
+        is_player() && mpGang)
+    {
+        weapon = weapon_type::smg;
+    }
+
+    RecruitNearbyPedsWithWeapon(desiredCount, searchRadius, weapon);
+}
+
+void Ped::RecruitNearbyPedsWithWeapon(s32 desiredCount,
+                                    Fix16 searchRadius,
+                                    s32 weapon)
+#else
+void Ped::RecruitNearbyPeds(s32 desiredCount, Fix16 searchRadius)
+#endif
 {
     PedGroup* pMyGroup;
     s32 maxCount;
@@ -11042,14 +11061,9 @@ void Ped::RecruitNearbyPeds(s32 desiredCount, Fix16 searchRadius)
                         pOldGroup->RemovePed(pPed);
                     }
                     mPedGroup->add_ped_to_end_of_list(pPed);
-                    s32 weapon = weapon_type::dual_pistol;
 
-#if defined(GTA2_NET_PLAY)
-                    if (net::engine::GangWarfareEnabled() &&
-                        is_player() && mpGang)
-                    {
-                        weapon = weapon_type::smg;
-                    }
+#if !defined(GTA2_NET_PLAY)
+                    s32 weapon = weapon_type::dual_pistol;
 #endif
 
                     pPed->SetupFollower(this, weapon);

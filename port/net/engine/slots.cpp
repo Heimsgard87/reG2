@@ -220,7 +220,7 @@ bool net::engine::RecruitPlayerGang(int slot)
         return false;
     }
 
-    ped->RecruitNearbyPeds(6, Fix16(4));
+    ped->RecruitNearbyPedsWithWeapon(2, Fix16(4), weapon_type::pistol);
 
     return true;
 }

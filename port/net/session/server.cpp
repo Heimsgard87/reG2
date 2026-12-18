@@ -1348,23 +1348,10 @@ return;
 
     if (mConfig.game.gangWarfare && text == "/recruit")
     {
-        if (mSlots[slot].gangAffiliation == "independent")
-        {
-            Notice(slot, "Join a gang before recruiting.");
-            return;
-        }
-
-        if (engine::RecruitPlayerGang(slot))
-        {
-            Notice(slot, "Recruitment attempted.");
-        }
-        else
-        {
-            Notice(slot, "Recruitment requires an active player on foot or driving.");
-        }
-
+        TryGangRecruitment(slot, true);
         return;
     }
+
     RoundActions actions;
     mRounds.Command(mTick, slot, text, mRoundPlayers, actions);
     Carry(actions);
@@ -1662,6 +1649,61 @@ void net::Server::OnGangFrag(int killer, int victim)
     printf("gang score: %s now has %d points\n",
            killerGang.c_str(), score);
 }
+void net::Server::TryGangRecruitment(int slot, bool notify)
+{
+    if (!mConfig.game.gangWarfare ||
+        slot < 0 || slot >= (int)mSlots.size() ||
+        !mSlots[slot].used)
+    {
+        return;
+    }
+
+    Slot& s = mSlots[slot];
+
+    if (s.gangAffiliation == "independent")
+    {
+        if (notify)
+        {
+            Notice(slot, "Join a gang before recruiting.");
+        }
+        return;
+    }
+
+    if (!mStarted || engine::MapChangePending() ||
+        engine::CurrentRound().phase != kPhasePlaying)
+    {
+        if (notify)
+        {
+            Notice(slot, "Recruitment is unavailable right now.");
+        }
+        return;
+    }
+
+    const int tickMs = mConfig.game.tickMs > 0
+                           ? mConfig.game.tickMs : 33;
+
+    const uint32_t cooldownTicks = (5000 + tickMs - 1) / tickMs;
+
+    if (s.gangRecruitAttempted &&
+        mTick - s.lastGangRecruitTick < cooldownTicks)
+    {
+        if (notify)
+        {
+            Notice(slot, "Recruitment is on cooldown.");
+        }
+        return;
+    }
+
+    if (engine::RecruitPlayerGang(slot))
+    {
+        s.gangRecruitAttempted = true;
+        s.lastGangRecruitTick = mTick;
+    }
+    else if (notify)
+    {
+        Notice(slot, "Recruitment requires an active player on foot or driving.");
+    }
+}
 void net::Server::RunGangRecruitment()
 {
     if (!mConfig.game.gangWarfare)
@@ -1682,15 +1724,10 @@ void net::Server::RunGangRecruitment()
 
         s.hornWasActive = hornActive;
 
-        if (hornBegan &&
-            s.gangAffiliation != "independent" &&
-            engine::CurrentRound().phase == kPhasePlaying)
-        {
-            if (engine::RecruitPlayerGang((int)i))
-            {
-                Notice((int)i, "Horn recruitment attempted.");
-            }
-        }
+      if (hornBegan)
+{
+    TryGangRecruitment((int)i, false);
+}
     }
 }
 void net::Server::Frame()
