@@ -706,6 +706,12 @@ void Update(bool smoke)
 }
 } // namespace
 
+void Reset()
+{
+    Clear();
+    sSmokeSource = NULL;
+}
+
 void DrawLayer(s32 layer)
 {
     static bool sEmberTexture;
