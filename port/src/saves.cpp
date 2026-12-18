@@ -11,6 +11,7 @@
 #include "ScriptManager.hpp"
 #include "char.hpp"
 #include "explored.hpp"
+#include "script_versions.hpp"
 #include "map_0x370.hpp"
 #include "sprite.hpp"
 #include <stdio.h>
@@ -76,17 +77,12 @@ struct Script
 
 bool ReadScript(const char_type* pScriptName, Script* pScript)
 {
-    FILE* pFile = fopen(pScriptName, "rb");
-    if (!pFile)
-    {
-        return false;
-    }
+    // As the game reads it (port/docs/script_versions.md)
+    ScriptVersions::File file;
     pScript->mBasePointers.resize(kBasePointerCount);
     pScript->mData.resize(kScriptDataSize);
-    const bool ok = fread(&pScript->mBasePointers[0], sizeof(u16), kBasePointerCount, pFile) == kBasePointerCount &&
-        fread(&pScript->mData[0], 1, kScriptDataSize, pFile) == kScriptDataSize;
-    fclose(pFile);
-    return ok;
+    return file.Open(pScriptName) && file.Read(&pScript->mBasePointers[0], kBasePointerCount * sizeof(u16)) &&
+        file.Read(&pScript->mData[0], kScriptDataSize);
 }
 
 // The port's own part after the game's, which ScriptManager::LoadSave does not read: a tag, a version (1: PortExplored's
@@ -829,9 +825,10 @@ void AfterRestore(Player* pPlayer)
     {
         pCar->mCarSprite->SetPaletteSprites();
     }
-    // A gang's car gets its icon, as when it spawned: the save does not keep it
+    // A gang's car gets its icon, as when it spawned: the save does not keep it.
+    // Unused gangs keep model 1 and arrow colour 0, whose icon is the kill frenzy's.
     const s8 gang = gGangPool_CA8->FindGangByCarModel(pCar->mCarInfoIdx);
-    if (gang > -1 && pCar != sCarThere)
+    if (gang > -1 && gGangPool_CA8->GangByIdx(gang)->mUsed && pCar != sCarThere)
     {
         pCar->AttachGangIcon(gGangPool_CA8->GangByIdx(gang)->mArrowColour);
     }
