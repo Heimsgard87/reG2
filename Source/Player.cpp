@@ -47,6 +47,9 @@
 #include "TagGame.hpp"
 #include "PlayerCrimeStats.hpp"
 #include <dinput.h>
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 
 // Forward declarations: the functions below are in address order
 EXTERN_GLOBAL(s16, gTestRouteIdx);
@@ -1726,9 +1729,19 @@ void Player::RespawnPlayer()
     {
         gmp_map_zone* pZone;
         if (IsNetworkGame())
-        {
-            pZone = gMap_0x370->GetNextZoneOfTypeRoundRobin(0x10u);
-        }
+{
+#if defined(GTA2_NET_PLAY)
+    if (net::engine::GangWarfareEnabled())
+    {
+        pZone = gMap_0x370->GetNextGangRestartZone(
+            mPlayerPed->mpGang);
+    }
+    else
+#endif
+    {
+        pZone = gMap_0x370->GetNextZoneOfTypeRoundRobin(0x10u);
+    }
+}
         else
         {
             s32 y_pos = mPlayerPed->get_cam_y().ToInt();

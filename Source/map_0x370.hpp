@@ -387,6 +387,9 @@ class Map_0x370
     EXPORT s32 FindZoneIdxByName(const char_type* pZoneName, u8 zone_name_len);
 
     EXPORT gmp_map_zone* GetNextZoneOfTypeRoundRobin(u8 zone_type);
+    #if defined(GTA2_NET_PLAY)
+    gmp_map_zone* GetNextGangRestartZone(const Gang* gang);
+#endif
 
     EXPORT gmp_map_zone* GetFirstZoneOfType(u8 zone_type);
 

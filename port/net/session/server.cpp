@@ -900,6 +900,7 @@ void net::Server::StartGameOnce()
     {
         mGangScores.clear();
 
+        engine::LogGangRestartZones();
         for (const GangChoice& choice : kGangChoices)
         {
             if (choice.engineName)

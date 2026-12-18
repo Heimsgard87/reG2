@@ -338,6 +338,46 @@ void net::engine::EndDeath(Player* p)
     p->mDeathCountdown = 0;
 }
 
+void net::engine::LogGangRestartZones()
+{
+    if (!gMap_0x370)
+    {
+        return;
+    }
+
+    std::vector<gmp_map_zone*> restartZones;
+
+    for (gmp_map_zone* zone = gMap_0x370->GetFirstZoneOfType(Restart_16);
+         zone != nullptr;
+         zone = gMap_0x370->GetNextZone())
+    {
+        restartZones.push_back(zone);
+    }
+
+    printf("gang: found %zu restart zones\n", restartZones.size());
+
+    for (size_t i = 0; i < restartZones.size(); i++)
+    {
+        gmp_map_zone* zone = restartZones[i];
+
+        const int x = zone->mX + zone->mW / 2;
+        const int y = zone->mY + zone->mH / 2;
+
+        gmp_map_zone* territory =
+            gMap_0x370->GetZoneAtPosOfType(x, y, Gang_14);
+
+        printf("gang: restart %zu at (%d,%d), size %dx%d, territory: %.*s\n",
+               i,
+               x,
+               y,
+               (int)zone->mW,
+               (int)zone->mH,
+               territory ? (int)territory->mNameLength : 7,
+               territory
+                   ? reinterpret_cast<const char*>(territory->mName)
+                   : "neutral");
+    }
+}
 void net::engine::PutInGame(int slot, bool freshScore)
 {
     Player* p = GetPlayer(slot);

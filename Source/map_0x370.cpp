@@ -298,6 +298,74 @@ gmp_map_zone* Map_0x370::GetNextZoneOfTypeRoundRobin(u8 zone_type)
 
     return NULL;
 }
+#if defined(GTA2_NET_PLAY)
+gmp_map_zone* Map_0x370::GetNextGangRestartZone(const Gang* gang)
+{
+    gmp_map_zone* fallback =
+        GetNextZoneOfTypeRoundRobin(Restart_16);
+
+    if (!fallback || !gang || !gGangPool_CA8)
+    {
+        return fallback;
+    }
+
+    gmp_map_zone* firstMatch = nullptr;
+    bool passedFallback = false;
+    int restartCount = 0;
+
+    for (s32 i = 0; i < mpZones->mNumZones; i++)
+    {
+        gmp_map_zone* zone = GetZone(i);
+
+        if (zone->mZoneType != Restart_16)
+        {
+            continue;
+        }
+
+        if (++restartCount > 40)
+        {
+            break;
+        }
+
+        if (zone == fallback)
+        {
+            passedFallback = true;
+        }
+
+        const u8 x = zone->mX + zone->mW / 2;
+        const u8 y = zone->mY + zone->mH / 2;
+
+        for (s32 j = 0; j < mpZones->mNumZones; j++)
+        {
+            gmp_map_zone* territory = GetZone(j);
+
+            if (territory->mZoneType != Gang_14 ||
+                !territory->ContainsPoint(x, y))
+            {
+                continue;
+            }
+
+            if (territory->mNameLength >= 4 &&
+                gGangPool_CA8->FindGangByName(territory->mName) == gang)
+            {
+                if (passedFallback)
+                {
+                    return zone;
+                }
+
+                if (!firstMatch)
+                {
+                    firstMatch = zone;
+                }
+            }
+
+            break;
+        }
+    }
+
+    return firstMatch ? firstMatch : fallback;
+}
+#endif
 
 MATCH_FUNC(0x4DF1D0)
 gmp_map_zone* Map_0x370::GetFirstZoneOfType(u8 zone_type)
