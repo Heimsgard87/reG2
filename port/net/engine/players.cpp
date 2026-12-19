@@ -237,7 +237,13 @@ void CountDeath(int i, Player* p, Ped* ped)
         gDeaths[i]++;
         gDeathEvents[i]++;
         Ped* killer = ped->mKillerId ? gPedManager->PedById(ped->mKillerId) : NULL;
-        gKiller[i] = killer && killer->IsLawEnforcement() ? kKillerLaw : (uint8_t)(PlayerIndexOfPed(ped->mKillerId) + 1);
+        const int killerSlot = net::engine::GangWarfareEnabled()
+    ? net::engine::GangCombatOwnerSlot(killer)
+    : PlayerIndexOfPed(ped->mKillerId);
+
+    gKiller[i] = killer && killer->IsLawEnforcement()
+    ? kKillerLaw
+    : (uint8_t)(killerSlot + 1);
     }
     gWasDead[i] = dead;
 }

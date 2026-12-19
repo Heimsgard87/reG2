@@ -11652,6 +11652,43 @@ void Ped::UpdateStatsForKiller()
                     }
                 }
             }
+            #if defined(GTA2_NET_PLAY)
+            if (bStartNetworkGame &&
+                net::engine::GangWarfareEnabled())
+            {
+                const int killerSlot =
+                    net::engine::GangCombatOwnerSlot(pKillerPed);
+
+                const int victimSlot =
+                    net::engine::GangCombatOwnerSlot(this);
+
+                if (killerSlot >= 0 && victimSlot >= 0)
+                {
+                    Player* killer = gGame_0x40->GetPlayer(killerSlot);
+                    Player* victim = gGame_0x40->GetPlayer(victimSlot);
+
+                    const Gang* killerGang = killer->mPlayerPed->mpGang;
+                    const Gang* victimGang = victim->mPlayerPed->mpGang;
+
+                    if (killerGang && victimGang &&
+                        killerGang != victimGang)
+                    {
+                        gGameSession.UpdateFrags(killerSlot, victimSlot);
+
+                        if (victim->mPlayerPed == this)
+                        {
+                            gHud_2B00->mMpMessage.AnnounceKill(killer, victim);
+                        }
+                    }
+                    else if (this == pKillerPed && is_player())
+                    {
+                        gGameSession.UpdateFrags(victimSlot, victimSlot);
+                        gHud_2B00->mMpMessage.AnnounceKill(victim, victim);
+                    }
+                }
+            }
+            else
+#endif
             if (bStartNetworkGame)
             {
                 if (mPedKiller->PedTypeIs(ped_type::player_2))

@@ -9,6 +9,7 @@
 #include "Source/Game.hpp"
 #include "Source/GameSession.hpp"
 #include "Source/Ped.hpp"
+#include "Source/PedGroup.hpp"
 #include "Source/Player.hpp"
 #include "Source/TagGame.hpp"
 #include "Source/Weapon.hpp"
@@ -94,6 +95,47 @@ int net::engine::GangMenuIndex(const char* gangName)
         reinterpret_cast<const char_type*>(gangName));
 
     return gang && gang->mUsed ? GangIdx(gang) : 0;
+}
+
+int net::engine::GangCombatOwnerSlot(Ped* ped)
+{
+    if (!ped)
+    {
+        return -1;
+    }
+
+    Ped* owner = ped;
+
+    if (!ped->is_player())
+    {
+        if (!ped->mPedGroup)
+        {
+            return -1;
+        }
+
+        owner = ped->mPedGroup->mPedLeader;
+
+        if (!owner || owner->mPedGroup != ped->mPedGroup)
+        {
+            return -1;
+        }
+    }
+
+    if (!owner->is_player() || !owner->mPlayer)
+    {
+        return -1;
+    }
+
+    const int slot = owner->mPlayer->get_idx();
+
+    if (slot < 0 || slot >= MAX_PLAYERS ||
+        !SlotInGame(slot) ||
+        GetPlayer(slot)->mPlayerPed != owner)
+    {
+        return -1;
+    }
+
+    return slot;
 }
 
 bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
