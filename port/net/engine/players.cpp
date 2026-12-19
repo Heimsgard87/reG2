@@ -604,6 +604,10 @@ void net::engine::SettlePlayerCar(const EntityState& e)
     }
 }
 
+int net::engine::PlayerGang(const EntityState& e)
+{
+    return e.f[kPlayerGang];
+}
 bool net::engine::ApplyPlayer(const EntityState& e)
 {
     const int i = (int)e.id - 1;

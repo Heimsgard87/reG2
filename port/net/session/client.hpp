@@ -158,6 +158,8 @@ class Client
     // The round flow (session/round_flow.cpp), a client's part: its commands to the server, its keys, the panel
     void SendCommand(const std::string& text);
     void RoundKeys(uint32_t& local, uint32_t key); // F1 ready in the warmup, Y / N on an open vote
+    bool FactionMenuActive();
+    bool FactionKeys(uint32_t& local, uint32_t key);
     void CompleteChat(uint32_t& local, uint32_t key); // Tab in a command line: completed (CompleteCommand)
     void WatchChat(); // a chat line typed to its end that starts with '/' goes as a command
     void KeepChatLines(); // the lines players ended, kept over the frame for a while (the game shows them while typed)
@@ -261,6 +263,10 @@ class Client
     uint32_t mChatting = 0; // bit per player: typing a line in that snapshot
     uint32_t mRoundKeyFrame = 0, mBotSentFrame = 0;
     uint32_t mMapCursor = 0; // the results' map under the cursor (0-based): Enter, or a gamepad's A, chooses it
+    int mFactionCursor = 0;
+    bool mFactionConfirmed = false;
+    uint32_t mFactionKeyFrame = 0;
+    uint32_t mFactionKey = 0;
     std::string mLeftWhy;
     uint32_t mMenuKeyFrame = 0, mMenuKey = 0; // the pause menu's last key and its frame (held: once)
     std::vector<bool> mWasWasted; // the test log: deaths this game carried out per player

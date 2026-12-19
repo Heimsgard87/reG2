@@ -917,10 +917,11 @@ uint32_t net::Client::ChooseInput(uint32_t recordedInput)
         local = 0;
     }
     ActOnMenu();
-    if (!mReplay && (local & kKeyDown))
+    if (!FactionKeys(local, key) &&
+    !mReplay && (local & kKeyDown))
     {
-        CompleteChat(local, key);
-        RoundKeys(local, key);
+    CompleteChat(local, key);
+    RoundKeys(local, key);
     }
     if (InputsHeld(engine::CurrentRound().phase))
     {
@@ -1693,6 +1694,58 @@ void net::Client::Step()
 
 // --- The round flow, a client's part (port/docs/netcode.md, "Playing") ---
 
+namespace
+{
+const std::vector<std::string> kFactionMenuChoices =
+{
+    "zaibatsu",
+    "yakuza",
+    "loonies"
+};
+}
+
+bool net::Client::FactionMenuActive()
+{
+    if (mReplay ||
+        !mConnected ||
+        mLeft ||
+        !engine::GangWarfareEnabled() ||
+        mFactionConfirmed ||
+        engine::MapChangePending() ||
+        !mLatestTick)
+    {
+        return false;
+    }
+
+    const Snapshot& snap =
+        mReceived[mLatestTick % kRing];
+
+    for (const EntityState& e : snap.entities)
+    {
+        int slot = 0;
+        uint32_t buttons = 0;
+
+        if (engine::PlayerOf(e, &slot, &buttons) &&
+            slot == mSlot)
+        {
+            if (engine::PlayerGang(e) != 0)
+            {
+                mFactionConfirmed = true;
+                return false;
+            }
+
+            const engine::Round& round =
+                engine::CurrentRound();
+
+            return !engine::MenuOpen() &&
+                   !engine::TakeLocalChat().chatting &&
+                   (round.phase == kPhasePlaying ||
+                    round.phase == kPhaseWarmup);
+        }
+    }
+
+    return false;
+}
 void net::Client::SendCommand(const std::string& text)
 {
     if (mReplay || !mTransport || !mConnected)
@@ -1709,6 +1762,62 @@ void net::Client::SendCommand(const std::string& text)
 // is open; in the results, the number keys, or Up, Down and Enter, choose the next map. A gamepad's d-pad and A in the
 // results are the arrows and Enter (SetRoundPad); its ready and votes are the pause menu's. Not while typing a chat
 // line, whose keys they are then. The keys go to neither the game here nor the server
+bool net::Client::FactionKeys(uint32_t& local, uint32_t key)
+{
+    if (!FactionMenuActive())
+    {
+        return false;
+    }
+
+    const uint32_t kKeyDown = 0x200000;
+    const uint32_t kUp = 0xC8;
+    const uint32_t kDown = 0xD0;
+    const uint32_t kEnter = 0x1C;
+    const uint32_t kPadEnter = 0x9C;
+
+    // Suppress gameplay controls while selecting a faction.
+    local &= kKeyEventBits;
+
+    if (!(local & kKeyDown))
+    {
+        return false;
+    }
+
+    if (key != kUp && key != kDown &&
+        key != kEnter && key != kPadEnter)
+    {
+        return false;
+    }
+
+    if (mFrame != mFactionKeyFrame + 1 ||
+        key != mFactionKey)
+    {
+        const int count = (int)kFactionMenuChoices.size();
+
+        if (key == kUp)
+        {
+            mFactionCursor =
+                (mFactionCursor + count - 1) % count;
+        }
+        else if (key == kDown)
+        {
+            mFactionCursor =
+                (mFactionCursor + 1) % count;
+        }
+        else
+        {
+            SendCommand(
+                "/gang " +
+                kFactionMenuChoices[mFactionCursor]);
+        }
+    }
+
+    mFactionKeyFrame = mFrame;
+    mFactionKey = key;
+
+    local = 0;
+    return true;
+}
 void net::Client::RoundKeys(uint32_t& local, uint32_t key)
 {
     const uint32_t kKeyDown = 0x200000, kKeyBits = 0x1FF000, kF1 = 0x3B; // DIK_F1
@@ -2005,6 +2114,10 @@ void net::Client::ShowRound()
                         std::to_string(r.voteLeft) + " s" + (mine ? "" : pad ? "   Start: vote" : "   Y / N"));
     }
     engine::SetNetPanel(lines);
+
+    engine::SetFactionMenu(
+    kFactionMenuChoices,
+    FactionMenuActive() ? mFactionCursor : -1);
 }
 
 int net::Client::PeerPing(int slot) const

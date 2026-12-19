@@ -159,6 +159,7 @@ int EntityAge(const EntityState& e);
 bool PlayerOf(const EntityState& e, int* pPlayer, uint32_t* pButtons);
 int PlayerHealth(const EntityState& e); // a player entity's health
 int PlayerFrags(const EntityState& e);
+int PlayerGang(const EntityState& e);
 int PlayerPoints(const EntityState& e);
 int PlayerMoney(const EntityState& e); // the money on its HUD (Player::mScores), what the original listed for the others
 int TagSeconds(int slot); // a tag game's: the seconds the slot was "it" (the game's tag winner has the most)
@@ -238,6 +239,9 @@ void AddChatLine(const std::string& line);
 // Lines drawn over the frame until changed, centred near the top (the round's warmup, votes, results; overlay.cpp)
 void SetNetPanel(const std::vector<std::string>& lines);
 // One line drawn large in the middle of the frame (the game's message font) until changed; empty: none
+void SetFactionMenu(
+    const std::vector<std::string>& choices,
+    int cursor);
 void SetNetBanner(const std::string& text);
 // The next map, a game of <players> with this machine's as <localPlayer>: this one ends after the netcode's <endTick>
 // (<tick> now) and that one starts at once, without the frontend (winmain.cpp, gPortNextNetworkGame); KeepMapChange

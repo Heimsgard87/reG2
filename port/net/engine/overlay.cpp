@@ -41,6 +41,8 @@ namespace
 wchar_t gAnnouncement[128];
 long long gAnnouncementUntilMs;
 std::vector<std::vector<wchar_t>> gPanel; // SetNetPanel's lines, widened
+std::vector<std::vector<wchar_t>> gFactionChoices;
+int gFactionCursor = -1;
 struct ChatLine
 {
     std::vector<wchar_t> text;
@@ -80,6 +82,21 @@ void net::engine::SetNetPanel(const std::vector<std::string>& lines)
     {
         gPanel[i].assign(lines[i].size() + 1, 0);
         Widen(lines[i], gPanel[i].data(), gPanel[i].size());
+    }
+}
+void net::engine::SetFactionMenu(
+    const std::vector<std::string>& choices,
+    int cursor)
+{
+    gFactionCursor = cursor;
+    gFactionChoices.resize(choices.size());
+
+    for (size_t i = 0; i < choices.size(); i++)
+    {
+        gFactionChoices[i].assign(choices[i].size() + 1, 0);
+        Widen(choices[i],
+              gFactionChoices[i].data(),
+              gFactionChoices[i].size());
     }
 }
 
@@ -163,6 +180,44 @@ s32 DrawCentredWrapped(const wchar_t* text, s32 w, s32 y, s32 lineHeight)
         y += lineHeight;
     }
     return y;
+}
+s32 DrawFactionMenu(s32 w, s32 y, s32 lineHeight)
+{
+    y = DrawCentredWrapped(
+        L"SELECT YOUR FACTION",
+        w, y, lineHeight);
+
+    y += lineHeight;
+
+    for (size_t i = 0; i < gFactionChoices.size(); i++)
+    {
+        wchar_t* text = gFactionChoices[i].data();
+
+        const s32 x =
+            (w - Frontend::GetMaxTextWidth(
+                text, gStyleTextFont)) / 2;
+
+        if ((int)i == gFactionCursor)
+        {
+            DrawStringScaledPalette(
+                text, x, y, gStyleTextFont,
+                palette_types_enum::font_remaps_8,
+                7, 0, 0);
+        }
+        else
+        {
+            DrawStringScaled(
+                text, x, y, gStyleTextFont);
+        }
+
+        y += lineHeight + 8;
+    }
+
+    y += lineHeight;
+
+    return DrawCentredWrapped(
+        L"UP / DOWN - ENTER TO JOIN",
+        w, y, lineHeight);
 }
 bool IsTableRow(const std::vector<wchar_t>& line)
 {
@@ -294,7 +349,20 @@ void net::engine::DrawOverlay()
     // The panel near the top (the HUD's score and wanted level are above it), the announcement under it
     const s32 kLine = 16;
     s32 panelY = 56;
-    for (size_t i = 0; i < gPanel.size() && !board;)
+
+    const bool factionMenu =
+        gFactionCursor >= 0 &&
+        !gFactionChoices.empty() &&
+        !board &&
+        !MenuOpen();
+
+    if (factionMenu)
+    {
+        panelY = DrawFactionMenu(w, panelY, kLine);
+    }
+
+    for (size_t i = 0;
+        i < gPanel.size() && !board && !factionMenu;)
     {
         if (IsTableRow(gPanel[i]))
         {
@@ -312,10 +380,13 @@ void net::engine::DrawOverlay()
     }
     if (gAnnouncement[0] && NowMs() < gAnnouncementUntilMs && !MenuOpen() && !board) // the pause menu would hide it
     {
-        const s32 ay = gPanel.empty() ? h / 4 : (panelY + 8 > h / 4 ? panelY + 8 : h / 4);
+        const s32 ay =
+    gPanel.empty() && !factionMenu
+        ? h / 4
+        : (panelY + 8 > h / 4 ? panelY + 8 : h / 4);
         DrawCentredWrapped(gAnnouncement, w, ay, kLine);
     }
-    if (gBanner[0] && !board)
+    if (gBanner[0] && !board && !factionMenu)
     {
         const s32 bw = Frontend::GetMaxTextWidth(gBanner, gStyleMessageFont);
         DrawStringScaled(gBanner, (w - bw) / 2, h / 2 - 24, gStyleMessageFont);
