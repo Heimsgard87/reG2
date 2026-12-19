@@ -2,6 +2,7 @@
 #include "Car.hpp"
 #include "Char_Pool.hpp"
 #include "Ped.hpp"
+#include "winmain.hpp"
 
 DEFINE_GLOBAL(Ped_List, gThreateningPedsList, 0x678468);
 
@@ -299,8 +300,27 @@ void Ped_List::KillAndClearAllPedsResetCarRef()
     while (pIter)
     {
         PedListNode* pFreed = pIter;
+
+#if defined(GTA2_NET_PLAY)
+        // Keep a network player's death camera at the wreck,
+        // as the game does for a driver killed in the car.
+        const bool keepDeathCar =
+            bStartNetworkGame &&
+            pIter->mCharPed->is_player() &&
+            !pIter->mCharPed->mGameObject &&
+            pIter->mCharPed->mCar &&
+            !pIter->mCharPed->mCar->IsTrainModel();
+#endif
+
         pIter->mCharPed->Kill();
-        pIter->mCharPed->mCar = NULL;
+
+#if defined(GTA2_NET_PLAY)
+        if (!keepDeathCar)
+#endif
+        {
+            pIter->mCharPed->mCar = NULL;
+        }
+
         pIter = pIter->mpNext;
         gChar_8_Pool->DeAllocate(pFreed);
     }
