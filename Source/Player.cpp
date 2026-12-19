@@ -1428,8 +1428,8 @@ void Player::HandleControls(Ped* pPed)
         pPed->set_enter_car_as_passenger(0);
         pPed->set_target_car_door(0);
 
-        pPed->SetObjective(objectives_enum::no_obj_0, 9999);
         pPed->SetObjective2(objectives_enum::no_obj_0);
+        pPed->SetObjective(objectives_enum::no_obj_0, 9999);
 
         pPedCar->AssignDriver(pPed);
         return;
