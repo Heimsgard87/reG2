@@ -615,20 +615,7 @@ bool net::engine::ApplyPlayer(const EntityState& e)
     }
     Gang* gang = GangAt(e.f[kPlayerGang]);
     ped->mpGang = gang && gang->mUsed ? gang : nullptr;
-        static int lastReceived[MAX_PLAYERS] = {};
-    static int lastApplied[MAX_PLAYERS] = {};
 
-    const int received = e.f[kPlayerGang];
-    const int applied = GangIdx(ped->mpGang);
-
-    if (lastReceived[i] != received || lastApplied[i] != applied)
-    {
-        printf("gang: client player %d received %d, applied %d\n",
-               i, received, applied);
-
-        lastReceived[i] = received;
-        lastApplied[i] = applied;
-    }
     const u8 remap = (u8)e.f[kPlayerRemap];
 
     if ((u8)ped->mRemap != remap)

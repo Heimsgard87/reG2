@@ -60,34 +60,6 @@ bool net::engine::SetPlayerRemap(int slot, int remap)
         return false;
     }
 
-        if (gGangPool_CA8)
-    {
-        printf("gang: engine gang pool exists\n");
-
-        int count = 0;
-
-        for (int i = 0; i < 10; i++)
-        {
-            const Gang& gang = gGangPool_CA8->mGangList[i];
-
-            if (gang.mUsed)
-            {
-                count++;
-
-                printf("gang: pool slot %d, index %u, name %.4s, remap %d\n",
-                       i,
-                       (unsigned)gang.mGangIdx,
-                       reinterpret_cast<const char*>(gang.mName),
-                       (int)(u8)gang.mRemap);
-            }
-        }
-
-        printf("gang: %d active gang objects\n", count);
-    }
-    else
-    {
-        printf("gang: engine gang pool does not exist\n");
-    }
     ForgetLooksOfLastGame();
 
     if (!gRemap[slot])
@@ -106,9 +78,6 @@ bool net::engine::SetPlayerRemap(int slot, int remap)
         ? (u8)(gRemap[slot] - 1)
         : (u8)remap;
 
-    printf("gang: slot %d changing remap from %d to %d\n",
-           slot, (int)(u8)ped->mRemap, (int)appearance);
-    printf("gang: stored remap is now %d\n", (int)(u8)ped->mRemap);
     ped->mRemap = (char_type)appearance;
     ped->SetRemap(appearance);
 

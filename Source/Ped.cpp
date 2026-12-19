@@ -2126,13 +2126,6 @@ bool Ped::HandlePedHitByObject(Object* pObj)
             if (pBlamedPed)
             {
 #if defined(GTA2_NET_PLAY)
-                if (net::engine::GangWarfareEnabled())
-                {
-                    printf("gang hit: model=%d, same faction=%d\n",
-                           (int)pObj->mModel,
-                           (int)(mpGang && mpGang == pBlamedPed->mpGang));
-                }
-
                 if (net::engine::GangWarfareEnabled() &&
                     pBlamedPed != this &&
                     mpGang &&
@@ -2141,7 +2134,6 @@ bool Ped::HandlePedHitByObject(Object* pObj)
                      pObj->mModel == objects::machine_gun_bullet_254 ||
                      pObj->mModel == objects::shotgun_bullet_192))
                 {
-                    printf("gang hit: friendly fire blocked\n");
                     return true;
                 }
 #endif
@@ -6717,8 +6709,17 @@ Ped* Ped::FindBestTargetPed(s32 max_x_check)
                  pPlayer = gGame_0x40->IterateNextPlayer())
             {
                 Ped* pPlayerPed = pPlayer->mPlayerPed;
-                if (pPlayerPed && mPedGroup != pPlayerPed->mPedGroup)
+                                if (pPlayerPed && mPedGroup != pPlayerPed->mPedGroup)
                 {
+#if defined(GTA2_NET_PLAY)
+                    // Separate squads of the same faction are not hostile.
+                    if (net::engine::GangWarfareEnabled() &&
+                        mpGang && mpGang == pPlayerPed->mpGang)
+                    {
+                        continue;
+                    }
+#endif
+
                     Fix16 dist;
                     dist = Fix16::MaxAbsDistance(get_cam_x(), get_cam_y(), pPlayerPed->get_cam_x(), pPlayerPed->get_cam_y());
                     if (dist < best_dist)
