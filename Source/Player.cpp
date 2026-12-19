@@ -1402,6 +1402,36 @@ void Player::HandleControls(Ped* pPed)
     {
         return;
     }
+    #if defined(GTA2_NET_PLAY)
+    // A seated network passenger can take a vacant driver's seat.
+    if (bStartNetworkGame &&
+        !mWastedOrBusted &&
+        mNowSpecial1Pressed &&
+        mSpecial1Changed &&
+        !mNowEnterExitPressed &&
+        pPedCar &&
+        pPed->mEnterCarAsPassenger &&
+        !pPed->mGameObject &&
+        pPed->mPedState1 == ped_state_1::in_car_10 &&
+        pPed->mPedState2 == ped_state_2::ped2_driving_10 &&
+        pPed->get_objective() != objectives_enum::leave_car_36 &&
+        !pPedCar->IsTrainModel() &&
+        !pPedCar->IsDespawning() &&
+        pPedCar->mCarSprite &&
+        !pPedCar->mDriver)
+    {
+        pPedCar->mPassengersList.RemovePed_471240(pPed);
+
+        pPed->set_enter_car_as_passenger(0);
+        pPed->set_target_car_door(0);
+
+        pPed->SetObjective(objectives_enum::no_obj_0, 9999);
+        pPed->SetObjective2(objectives_enum::no_obj_0);
+
+        pPedCar->AssignDriver(pPed);
+        return;
+    }
+#endif
     if (mNowEnterExitPressed && mEnterExitChanged)
     {
         if (!pPed->has_car())
