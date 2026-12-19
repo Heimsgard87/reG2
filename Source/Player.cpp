@@ -1499,8 +1499,8 @@ void Player::HandleControls(Ped* pPed)
                         passenger = nearestDoor != 0;
 
                         if (passenger &&
-                            (pCar->GetMaxPassengers() <= 0 ||
-                             !pCar->mPassengersList.HasNoPeds()))
+                            pCar->mPassengersList.GetPedsCount() >=
+                            pCar->GetMaxPassengers())
                         {
                             pPed->SetObjective(objectives_enum::no_obj_0);
                             pPed->SetObjective2(objectives_enum::no_obj_0);
