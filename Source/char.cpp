@@ -1086,7 +1086,11 @@ void Char::UpdateAnimState()
                                 break;
 
                             default:
-                                if (pDriver->mpGang)
+                                if (pDriver->mpGang
+                            #if defined(GTA2_NET_PLAY)
+                                && !(bStartNetworkGame && pDriver->is_player())
+                            #endif
+                                )
                                 {
                                     pDriver->SetObjective2(objectives_enum::kill_char_on_foot_20);
                                     pDriver->SetInternalTargetPed(mpPed);
