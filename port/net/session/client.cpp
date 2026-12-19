@@ -1696,13 +1696,20 @@ void net::Client::Step()
 
 namespace
 {
-const std::vector<std::string> kFactionMenuChoices =
+struct FactionMenuChoice
 {
-    "zaibatsu",
-    "yakuza",
-    "loonies"
+    std::string name;
+    const char* engineName;
+    int icon;
 };
-}
+
+const std::vector<FactionMenuChoice> kFactionMenuChoices =
+{
+    {"zaibatsu", "zaib", 66},
+    {"yakuza", "yaku", 65},
+    {"loonies", "loon", 64}
+};
+} // namespace
 
 bool net::Client::FactionMenuActive()
 {
@@ -1808,7 +1815,7 @@ bool net::Client::FactionKeys(uint32_t& local, uint32_t key)
         {
             SendCommand(
                 "/gang " +
-                kFactionMenuChoices[mFactionCursor]);
+                kFactionMenuChoices[mFactionCursor].name);
         }
     }
 
@@ -2115,9 +2122,45 @@ void net::Client::ShowRound()
     }
     engine::SetNetPanel(lines);
 
-    engine::SetFactionMenu(
-    kFactionMenuChoices,
-    FactionMenuActive() ? mFactionCursor : -1);
+    const bool choosingFaction = FactionMenuActive();
+
+std::vector<engine::FactionMenuRow> factionRows;
+
+if (choosingFaction)
+{
+    for (const FactionMenuChoice& choice : kFactionMenuChoices)
+    {
+        const int gangIndex =
+            engine::GangMenuIndex(choice.engineName);
+
+        int players = 0;
+
+        if (gangIndex != 0)
+        {
+            for (const EntityState& e : snap.entities)
+            {
+                int slot = 0;
+                uint32_t buttons = 0;
+
+                if (engine::PlayerOf(e, &slot, &buttons) &&
+                    engine::PlayerGang(e) == gangIndex)
+                {
+                    players++;
+                }
+            }
+        }
+
+        factionRows.push_back({
+            choice.name,
+            players,
+            choice.icon
+});
+    }
+}
+
+engine::SetFactionMenu(
+    factionRows,
+    choosingFaction ? mFactionCursor : -1);
 }
 
 int net::Client::PeerPing(int slot) const

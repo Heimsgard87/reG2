@@ -41,7 +41,14 @@ namespace
 wchar_t gAnnouncement[128];
 long long gAnnouncementUntilMs;
 std::vector<std::vector<wchar_t>> gPanel; // SetNetPanel's lines, widened
-std::vector<std::vector<wchar_t>> gFactionChoices;
+struct FactionMenuLine
+{
+    std::vector<wchar_t> label;
+    std::vector<wchar_t> count;
+    int icon;
+};
+
+std::vector<FactionMenuLine> gFactionChoices;
 int gFactionCursor = -1;
 struct ChatLine
 {
@@ -85,7 +92,7 @@ void net::engine::SetNetPanel(const std::vector<std::string>& lines)
     }
 }
 void net::engine::SetFactionMenu(
-    const std::vector<std::string>& choices,
+    const std::vector<FactionMenuRow>& choices,
     int cursor)
 {
     gFactionCursor = cursor;
@@ -93,10 +100,26 @@ void net::engine::SetFactionMenu(
 
     for (size_t i = 0; i < choices.size(); i++)
     {
-        gFactionChoices[i].assign(choices[i].size() + 1, 0);
-        Widen(choices[i],
-              gFactionChoices[i].data(),
-              gFactionChoices[i].size());
+        FactionMenuLine& row = gFactionChoices[i];
+
+        std::string label = choices[i].name;
+
+        for (char& c : label)
+        {
+            c = (char)toupper((unsigned char)c);
+        }
+
+        row.label.assign(label.size() + 1, 0);
+        Widen(label, row.label.data(), row.label.size());
+
+        const std::string count =
+            std::to_string(choices[i].players) +
+            (choices[i].players == 1 ? " PLAYER" : " PLAYERS");
+
+        row.count.assign(count.size() + 1, 0);
+        Widen(count, row.count.data(), row.count.size());
+
+        row.icon = choices[i].icon;
     }
 }
 
@@ -189,33 +212,56 @@ s32 DrawFactionMenu(s32 w, s32 y, s32 lineHeight)
 
     y += lineHeight;
 
+    const s32 left = w / 2 - 160;
+    const s32 right = w / 2 + 160;
+
     for (size_t i = 0; i < gFactionChoices.size(); i++)
     {
-        wchar_t* text = gFactionChoices[i].data();
+        FactionMenuLine& row = gFactionChoices[i];
 
-        const s32 x =
-            (w - Frontend::GetMaxTextWidth(
-                text, gStyleTextFont)) / 2;
+        if (row.icon >= 0)
+        {
+            DrawFigureScaled(
+                sprite_types_enum::user_6,
+                row.icon,
+                left + 16,
+                y + 8,
+                Ang16(0),
+                palette_types_enum::sprites_2,
+                0, 0, 0);
+        }
+
+        const s32 nameX = left + 40;
 
         if ((int)i == gFactionCursor)
         {
             DrawStringScaledPalette(
-                text, x, y, gStyleTextFont,
+                row.label.data(),
+                nameX, y, gStyleTextFont,
                 palette_types_enum::font_remaps_8,
                 7, 0, 0);
         }
         else
         {
             DrawStringScaled(
-                text, x, y, gStyleTextFont);
+                row.label.data(),
+                nameX, y, gStyleTextFont);
         }
 
-        y += lineHeight + 8;
+        const s32 countX =
+            right - Frontend::GetMaxTextWidth(
+                row.count.data(), gStyleTextFont);
+
+        DrawStringScaled(
+            row.count.data(),
+            countX, y, gStyleTextFont);
+
+        y += lineHeight + 12;
     }
 
     y += lineHeight;
 
-    return DrawCentredWrapped(
+        return DrawCentredWrapped(
         L"UP / DOWN - ENTER TO JOIN",
         w, y, lineHeight);
 }

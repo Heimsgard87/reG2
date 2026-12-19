@@ -239,9 +239,18 @@ void AddChatLine(const std::string& line);
 // Lines drawn over the frame until changed, centred near the top (the round's warmup, votes, results; overlay.cpp)
 void SetNetPanel(const std::vector<std::string>& lines);
 // One line drawn large in the middle of the frame (the game's message font) until changed; empty: none
+struct FactionMenuRow
+{
+    std::string name;
+    int players;
+    int icon;
+};
+
 void SetFactionMenu(
-    const std::vector<std::string>& choices,
+    const std::vector<FactionMenuRow>& choices,
     int cursor);
+
+int GangMenuIndex(const char* gangName);
 void SetNetBanner(const std::string& text);
 // The next map, a game of <players> with this machine's as <localPlayer>: this one ends after the netcode's <endTick>
 // (<tick> now) and that one starts at once, without the frontend (winmain.cpp, gPortNextNetworkGame); KeepMapChange

@@ -83,6 +83,19 @@ bool net::engine::SetPlayerRemap(int slot, int remap)
 
     return true;
 }
+int net::engine::GangMenuIndex(const char* gangName)
+{
+    if (!gangName || !gGangPool_CA8)
+    {
+        return 0;
+    }
+
+    Gang* gang = gGangPool_CA8->FindGangByName(
+        reinterpret_cast<const char_type*>(gangName));
+
+    return gang && gang->mUsed ? GangIdx(gang) : 0;
+}
+
 bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
 {
     Gang* gang = nullptr;
