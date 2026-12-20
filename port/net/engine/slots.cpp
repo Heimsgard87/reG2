@@ -585,6 +585,13 @@ std::string net::engine::RecruitPlayerGangFromPhone(
     {
         return "Wrong neighbourhood, pal.";
     }
+    if (memcmp(station->gangName, "zaib", 4) == 0 &&
+    gGangTestGeneratorGeneration == GameGeneration() &&
+    gGangTestGeneratorCreated &&
+    gGangTestGeneratorDestroyed)
+{
+    return "Phone service offline. Your generator is destroyed!";
+}
 
     if (ped->mPedGroup &&
         ped->mPedGroup->mPedLeader != ped)
