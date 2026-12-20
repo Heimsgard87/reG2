@@ -38,8 +38,8 @@ typedef void (*GangFragHook)(int killer, int victim, void* user);
 void SetGangFragHook(GangFragHook hook, void* user);
 void ReportGangFrag(int killer, int victim);
 void ReportGangPhoneTouch(int slot, int pedId, int phoneId);
-bool ConsumeGangPhoneTouch(int slot);
-bool RecruitPlayerGangFromPhone(int slot);
+int ConsumeGangPhoneTouch(int slot);
+const char* RecruitPlayerGangFromPhone(int slot, int phoneId);
 // Once per network frame, before drawing (NetPlay::SendToAll): a server's after the tick, a client's before it
 typedef void (*FrameHook)(void* user);
 void SetFrameHook(FrameHook hook, void* user);

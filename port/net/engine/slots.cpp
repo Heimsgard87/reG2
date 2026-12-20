@@ -26,11 +26,54 @@ namespace
 // A slot's look + 1 (0: not known yet), from the ped the map script gave it, this game's (gRemapGame)
 u8 gRemap[MAX_PLAYERS];
 int gRemapGame = -1;
-int gGangTestPhoneId = -1;
-int gGangTestPhoneGeneration = -1;
+struct GangRecruitmentPhone
+{
+    const char* gangName;
+    const char* displayName;
 
-int gGangPhoneTouchedBy[MAX_PLAYERS] = {};
-int gGangPhoneWasTouchedBy[MAX_PLAYERS] = {};
+    int x, y, z;
+    int spawnX, spawnY, spawnZ;
+
+    int rotationDegrees;
+    int objectId;
+};
+
+GangRecruitmentPhone gGangPhones[] =
+{
+    {"zaib", "Zaibatsu", 221, 71,  3, 220, 70,  3,   0, -1},
+    {"yaku", "Yakuza",    50, 176, 2,  51, 176, 2, 180, -1},
+    {"loon", "Loonies",   42, 47,  2,  41, 47,  2,   0, -1}
+};
+
+int gGangPhoneGeneration = -1;
+
+struct GangPhoneTouch
+{
+    int pedId = 0;
+    int phoneId = -1;
+};
+
+GangPhoneTouch gGangPhoneTouched[MAX_PLAYERS] = {};
+GangPhoneTouch gGangPhonePrevious[MAX_PLAYERS] = {};
+
+const GangRecruitmentPhone* FindGangPhone(int phoneId)
+{
+    if (phoneId < 0 ||
+        gGangPhoneGeneration != net::engine::GameGeneration())
+    {
+        return nullptr;
+    }
+
+    for (const GangRecruitmentPhone& station : gGangPhones)
+    {
+        if (station.objectId == phoneId)
+        {
+            return &station;
+        }
+    }
+
+    return nullptr;
+}
 
 void ForgetLooksOfLastGame()
 {
@@ -226,30 +269,55 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
        (unsigned)gang->mAngryWeapon,
        (unsigned)gang->mHateWeapon);
 
-        // Temporary experimental recruitment telephone.
-if (memcmp(gangName, "zaib", 4) == 0 &&
-    gMap_0x370 && gObject_5C)
-{
-    Fix16 x = Fix16(221) + Fix16(1) / Fix16(2);
-    Fix16 y = Fix16(71) + Fix16(1) / Fix16(2);
-    Fix16 z = Fix16(3);
+    // Initialize recruitment phones for this map.
+    if (gGangPhoneGeneration != GameGeneration())
+    {
+        gGangPhoneGeneration = GameGeneration();
 
-    Object* phone = gObject_5C->NewPhysicsObjUnlessBlocked(
-        objects::blue_phone_164,
-        x, y, z,
-        Ang16(0));
-    gGangTestPhoneId = phone ? (int)phone->mId : -1;
-    gGangTestPhoneGeneration = GameGeneration();
+        for (GangRecruitmentPhone& station : gGangPhones)
+        {
+            station.objectId = -1;
+        }
 
-    memset(gGangPhoneTouchedBy, 0, sizeof(gGangPhoneTouchedBy));
-    memset(gGangPhoneWasTouchedBy, 0, sizeof(gGangPhoneWasTouchedBy));
+        for (int i = 0; i < MAX_PLAYERS; ++i)
+        {
+            gGangPhoneTouched[i] = {};
+            gGangPhonePrevious[i] = {};
+        }
+    }
 
-    printf("gang test phone: %s at (%.2f, %.2f, %.2f)\n",
-           phone ? "created" : "failed",
-           x.mValue / 16384.0,
-           y.mValue / 16384.0,
-           z.mValue / 16384.0);
-}
+    if (GangWarfareEnabled() && gMap_0x370 && gObject_5C)
+    {
+        for (GangRecruitmentPhone& station : gGangPhones)
+        {
+            if (memcmp(gangName, station.gangName, 4) != 0 ||
+                station.objectId >= 0)
+            {
+                continue;
+            }
+
+            Fix16 x = Fix16(station.x) + Fix16(1) / Fix16(2);
+            Fix16 y = Fix16(station.y) + Fix16(1) / Fix16(2);
+
+            Fix16 z = station.z < 0
+                ? gMap_0x370->FindGroundZForCoord(x, y)
+                : Fix16(station.z);
+
+            Object* phone = gObject_5C->NewPhysicsObjUnlessBlocked(
+                objects::blue_phone_164,
+                x, y, z,
+                Ang16(station.rotationDegrees * 4));
+
+            station.objectId = phone ? (int)phone->mId : -1;
+
+            printf("gang phone: %s %s at (%.2f, %.2f, %.2f)\n",
+                   station.displayName,
+                   phone ? "created" : "failed",
+                   x.mValue / 16384.0,
+                   y.mValue / 16384.0,
+                   z.mValue / 16384.0);
+        }
+    }
 
 return true;
 }
@@ -259,43 +327,56 @@ void net::engine::ReportGangPhoneTouch(
     if (!GangWarfareEnabled() ||
         slot < 0 || slot >= MAX_PLAYERS ||
         pedId <= 0 ||
-        gGangTestPhoneGeneration != GameGeneration() ||
-        phoneId != gGangTestPhoneId)
+        !FindGangPhone(phoneId))
     {
         return;
     }
 
-    gGangPhoneTouchedBy[slot] = pedId;
+    gGangPhoneTouched[slot] = {pedId, phoneId};
 }
 
-bool net::engine::ConsumeGangPhoneTouch(int slot)
+int net::engine::ConsumeGangPhoneTouch(int slot)
 {
     if (slot < 0 || slot >= MAX_PLAYERS ||
-        gGangTestPhoneGeneration != GameGeneration())
+        gGangPhoneGeneration != GameGeneration())
     {
-        return false;
+        return -1;
     }
 
-    const int touchedBy = gGangPhoneTouchedBy[slot];
-    const int previous = gGangPhoneWasTouchedBy[slot];
+    const GangPhoneTouch touch = gGangPhoneTouched[slot];
+    const GangPhoneTouch previous = gGangPhonePrevious[slot];
 
-    gGangPhoneTouchedBy[slot] = 0;
-    gGangPhoneWasTouchedBy[slot] = touchedBy;
+    gGangPhoneTouched[slot] = {};
+    gGangPhonePrevious[slot] = touch;
 
-    return touchedBy != 0 &&
-           touchedBy != previous &&
-           SlotInGame(slot) &&
-           GetPlayer(slot)->mPlayerPed->get_id() == touchedBy;
+    if (!touch.pedId ||
+        (touch.pedId == previous.pedId &&
+         touch.phoneId == previous.phoneId) ||
+        !SlotInGame(slot) ||
+        GetPlayer(slot)->mPlayerPed->get_id() != touch.pedId)
+    {
+        return -1;
+    }
+
+    return touch.phoneId;
 }
 
-bool net::engine::RecruitPlayerGangFromPhone(int slot)
+const char* net::engine::RecruitPlayerGangFromPhone(
+    int slot, int phoneId)
 {
     if (!GangWarfareEnabled() ||
         slot < 0 || slot >= MAX_PLAYERS ||
         !SlotInGame(slot))
     {
-        return false;
+        return nullptr;
     }
+
+    const GangRecruitmentPhone* station = FindGangPhone(phoneId);
+
+    if (!station || station->spawnZ < 0)
+{
+    return nullptr;
+}
 
     Player* p = GetPlayer(slot);
     Ped* ped = p->mPlayerPed;
@@ -307,33 +388,33 @@ bool net::engine::RecruitPlayerGangFromPhone(int slot)
         !ped->mGameObject ||
         !ped->mpGang)
     {
-        return false;
+        return nullptr;
     }
 
-    // Experimental Zaibatsu telephone.
-    if (memcmp(ped->mpGang->mName, "zaib", 4) != 0)
+    // The player must belong to the phone's faction.
+    if (memcmp(ped->mpGang->mName, station->gangName, 4) != 0)
     {
-        return false;
+        return nullptr;
     }
 
-    // Limit the experiment to one follower.
+    // Preserve the one-follower experimental limit.
     if (ped->mPedGroup &&
         (ped->mPedGroup->mPedLeader != ped ||
          ped->mPedGroup->mCount34 != 0))
     {
-        return false;
+        return nullptr;
     }
 
     Ped* recruit = gPedManager->SpawnPedAt(
-        Fix16(220) + Fix16(1) / Fix16(2),
-        Fix16(70) + Fix16(1) / Fix16(2),
-        Fix16(3),
+        Fix16(station->spawnX) + Fix16(1) / Fix16(2),
+        Fix16(station->spawnY) + Fix16(1) / Fix16(2),
+        Fix16(station->spawnZ),
         (u8)ped->mRemap,
         Ang16(0));
 
     if (!recruit)
     {
-        return false;
+        return nullptr;
     }
 
     if (!ped->mPedGroup)
@@ -344,10 +425,12 @@ bool net::engine::RecruitPlayerGangFromPhone(int slot)
     ped->mPedGroup->add_ped_to_end_of_list(recruit);
     recruit->SetupFollower(ped, weapon_type::smg);
 
-    printf("gang phone: slot %d recruited SMG follower %d\n",
-           slot, (int)recruit->get_id());
+    printf("gang phone: %s slot %d recruited SMG follower %d\n",
+           station->displayName,
+           slot,
+           (int)recruit->get_id());
 
-    return true;
+    return station->displayName;
 }
 bool net::engine::RecruitPlayerGang(int slot)
 {

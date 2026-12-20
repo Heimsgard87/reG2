@@ -1715,16 +1715,19 @@ void net::Server::RunGangRecruitment()
     {
         Slot& s = mSlots[i];
 
-        if (engine::ConsumeGangPhoneTouch((int)i) &&
+        const int phoneId = engine::ConsumeGangPhoneTouch((int)i);
+
+if (phoneId >= 0 &&
     mStarted &&
     !engine::MapChangePending() &&
     engine::CurrentRound().phase == kPhasePlaying &&
-    s.used &&
-    s.gangAffiliation == "zaibatsu")
+    s.used)
 {
-    if (engine::RecruitPlayerGangFromPhone((int)i))
+    if (const char* faction =
+            engine::RecruitPlayerGangFromPhone((int)i, phoneId))
     {
-        Notice((int)i, "Zaibatsu reinforcement dispatched.");
+        Notice((int)i,
+               std::string(faction) + " reinforcement dispatched.");
     }
 }
 
