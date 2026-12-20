@@ -600,6 +600,40 @@ std::string net::engine::RecruitPlayerGangFromPhone(
            " reinforcement dispatched. Paid $" +
            std::to_string(cost);
 }
+bool net::engine::GangPhoneNavigationTarget(
+    int slot, int& x, int& y, int& z)
+{
+    if (!GangWarfareEnabled() ||
+        slot < 0 || slot >= MAX_PLAYERS ||
+        !SlotInGame(slot))
+    {
+        return false;
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+    if (ped->isDead() ||
+        p->mWastedOrBusted ||
+        !ped->mpGang ||
+        !ped->mpGang->mUsed)
+    {
+        return false;
+    }
+
+    for (const GangRecruitmentPhone& station : gGangPhones)
+    {
+        if (memcmp(ped->mpGang->mName, station.gangName, 4) == 0)
+        {
+            x = station.x;
+            y = station.y;
+            z = station.z;
+            return true;
+        }
+    }
+
+    return false;
+}
 bool net::engine::RecruitPlayerGang(int slot)
 {
     if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))

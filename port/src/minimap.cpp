@@ -26,6 +26,9 @@
 #include <string.h>
 #include <vector>
 #endif
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 
 namespace PortMinimap
 {
@@ -724,6 +727,50 @@ void Update()
     StepScreen();
     Hud_Arrow& arrow = *WaypointArrow();
     Player* pPlayer = gGame_0x40 ? gGame_0x40->mLocalPlayer : NULL;
+    #if defined(GTA2_NET_PLAY)
+    if (IsNetworkGame() && net::engine::GangWarfareEnabled())
+    {
+        int phoneX, phoneY, phoneZ;
+
+        if (!pPlayer ||
+            !net::engine::GangPhoneNavigationTarget(
+                pPlayer->get_idx(), phoneX, phoneY, phoneZ))
+        {
+            arrow.ClearTargets();
+            return;
+        }
+
+        const Fix16 targetX = Fix16(phoneX) + Fix16(1) / Fix16(2);
+        const Fix16 targetY = Fix16(phoneY) + Fix16(1) / Fix16(2);
+        const Fix16 targetZ = Fix16(phoneZ);
+
+        Fix16 x, y, z;
+        pPlayer->get_pos(&x, &y, &z);
+
+        const float dx = (x - targetX).mValue / 16384.0f;
+        const float dy = (y - targetY).mValue / 16384.0f;
+        const float distanceSquared = dx * dx + dy * dy;
+
+        // Display only within 12 blocks, disappearing at the phone.
+        if (distanceSquared > 144.0f ||
+            distanceSquared < 0.25f)
+        {
+            arrow.ClearTargets();
+            return;
+        }
+
+        if (arrow.HasNeitherTarget())
+        {
+            arrow.PortStart(-1);
+            arrow.SetArrowColour(4);
+            arrow.mTargets.mArrowSprtIdx = 0;
+        }
+
+        arrow.SetArrowAim(targetX, targetY, targetZ);
+        arrow.Service();
+        return;
+    }
+    #endif
     if (!sWaypoint || !pPlayer || IsNetworkGame())
     {
         arrow.ClearTargets();
@@ -746,7 +793,16 @@ void Update()
 void DrawWaypointArrow()
 {
 #if defined(GTA2_PORT_SDL)
-    if (sWaypoint && !HidesArrows())
+    bool show = sWaypoint;
+
+#if defined(GTA2_NET_PLAY)
+    if (IsNetworkGame() && net::engine::GangWarfareEnabled())
+    {
+        show = !WaypointArrow()->HasNeitherTarget();
+    }
+#endif
+
+    if (show && !HidesArrows())
     {
         WaypointArrow()->DrawArrow();
     }
