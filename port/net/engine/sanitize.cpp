@@ -245,7 +245,10 @@ bool ObjectModelKnown(int model)
             model == objects::animating_oil_8 ||
             model == objects::oil_9 ||
             (net::engine::GangWarfareEnabled() &&
-             model == objects::blue_phone_164));
+             (model == objects::blue_phone_164 ||
+              (model == objects::power_generator_281 &&
+               Definition(objects::powergen_light_284)) ||
+              model == objects::destroyed_powergen_282)));
 }
 } // namespace
 

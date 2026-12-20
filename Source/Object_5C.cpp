@@ -3603,13 +3603,23 @@ Object* Object_5C::CreateObject(s32 object_type, Fix16 xpos, Fix16 ypos, Fix16 z
     }
 
     if (pNewObject->mModel == objects::power_generator_281)
+{
+    Object* pLight = NewPhysicsObj(
+        objects::powergen_light_284,
+        kFpZero_6F8E10,
+        kFpZero_6F8E10,
+        kFpZero_6F8E10,
+        kZeroAng_6F8F68);
+
+    if (pLight && pLight->mSprite)
     {
-        Object* pLight = NewPhysicsObj(objects::powergen_light_284, kFpZero_6F8E10, kFpZero_6F8E10, kFpZero_6F8E10, kZeroAng_6F8F68);
-        pNewObject->mSprite->AttachSprite(pLight->mSprite,
-                                                       (kFpEighteen * kFpOne64th_6F8ECC),
-                                                       (kFP16One_6F8CEC * kFpOne64th_6F8ECC),
-                                                       kZeroAng_6F8F68);
+        pNewObject->mSprite->AttachSprite(
+            pLight->mSprite,
+            (kFpEighteen * kFpOne64th_6F8ECC),
+            (kFP16One_6F8CEC * kFpOne64th_6F8ECC),
+            kZeroAng_6F8F68);
     }
+}
     else
     {
         if (pNewObject->mModel == objects::secret_token_266)

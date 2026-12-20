@@ -434,7 +434,33 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
                    z.mValue / 16384.0);
         }
     }
+    // Experimental Zaibatsu power generator.
+    static int generatorGeneration = -1;
 
+    if (GangWarfareEnabled() &&
+        gObject_5C &&
+        memcmp(gangName, "zaib", 4) == 0 &&
+        generatorGeneration != GameGeneration())
+    {
+        generatorGeneration = GameGeneration();
+
+        const Fix16 x = Fix16(218) + Fix16(1) / Fix16(2);
+        const Fix16 y = Fix16(71) + Fix16(1) / Fix16(2);
+        const Fix16 z = Fix16(3);
+
+        Object* generator = nullptr;
+
+        if (ObjectModelUsable(objects::power_generator_281))
+        {
+            generator = gObject_5C->NewPhysicsObjUnlessBlocked(
+                objects::power_generator_281,
+                x, y, z, Ang16(0));
+        }
+
+        printf("gang test generator: %s at (%.2f, %.2f, %.2f)\n",
+               generator ? "created" : "failed",
+               x.ToFloat(), y.ToFloat(), z.ToFloat());
+    }
 return true;
 }
 void net::engine::ReportGangPhoneTouch(

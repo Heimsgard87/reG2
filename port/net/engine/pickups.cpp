@@ -30,7 +30,9 @@ bool Usable(const Object* o)
             o->mModel == objects::animating_oil_8 ||
             o->mModel == objects::oil_9 ||
             (net::engine::GangWarfareEnabled() &&
-             o->mModel == objects::blue_phone_164));
+             (o->mModel == objects::blue_phone_164 ||
+              o->mModel == objects::power_generator_281 ||
+              o->mModel == objects::destroyed_powergen_282)));
 }
 
 // Every live object, whether on the pool's list or not: a barrier is made off it (Object_5C::CreateObject, a
