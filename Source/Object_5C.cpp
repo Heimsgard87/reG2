@@ -32,6 +32,9 @@
 #include "block_face.hpp"
 #if defined(GTA2_PORT)
 #include "../port/src/net_hooks.hpp" // gPortObjectMade
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 
 // Room for the Object_3C and Object_8 that an object of this behaviour needs, besides those it has, and <reserve> more
 static bool PortRoomForBehavior(s32 behavior, bool has3C, bool has8, s32 reserve = 0)
@@ -1447,7 +1450,6 @@ void Object::OnAttachedSpriteDestroyed()
 MATCH_FUNC(0x525190)
 void Object::OnExplosionNearby(u8 ped_ref_idx)
 {
-
     if (IsExplosiveItemDefinition(mDefinition->mNextDefinitionIdx))
     {
         PoolGiveAndQueueObjectType(mDefinition->mNextDefinitionIdx);
@@ -1455,12 +1457,14 @@ void Object::OnExplosionNearby(u8 ped_ref_idx)
     else if (mDefinition->mProjectileHitType == 13)
     {
         PoolGiveAndMarkDone();
-        Object* pExplosion = gObject_5C->CreateExplosion(this->mSprite->mXy.x,
-                                                                          this->mSprite->mXy.y,
-                                                                          this->mSprite->mZpos,
-                                                                          kZeroAng_6F8F68,
-                                                                          explosion_type::item_19,
-                                                                          gPedRefTable_7F8->GetPedId(ped_ref_idx));
+        Object* pExplosion = gObject_5C->CreateExplosion(
+            this->mSprite->mXy.x,
+            this->mSprite->mXy.y,
+            this->mSprite->mZpos,
+            kZeroAng_6F8F68,
+            explosion_type::item_19,
+            gPedRefTable_7F8->GetPedId(ped_ref_idx));
+
         if (pExplosion)
         {
             pExplosion->SetDamageOwner(ped_ref_idx);
@@ -2409,6 +2413,16 @@ void Object::TickObject(s32 obj_type)
             if (pExplosion)
             {
                 pExplosion->SetDamageOwner(this->mPedRefIdx);
+                #if defined(GTA2_NET_PLAY)
+                    if (mModel == objects::grenade_obj_183 ||
+                        mModel == objects::moving_molotov_138 ||
+                        mModel == objects::rocket_bullet_128)
+                {
+                    net::engine::TagGangWeaponBlast(
+                        pExplosion,
+                        gPedRefTable_7F8->GetPedId(mPedRefIdx));
+                }
+            #endif
             }
             Object::RequestRemoval();
         }
@@ -2710,6 +2724,11 @@ void Object::ProcessObjectExplosionImpact(Object* pObj)
             if (pExplosion)
             {
                 pExplosion->SetDamageOwner(GetPedRefIdx());
+                #if defined(GTA2_NET_PLAY)
+                    net::engine::TagGangWeaponBlast(
+                        pExplosion,
+                        gPedRefTable_7F8->GetPedId(GetPedRefIdx()));
+                #endif
             }
             break;
         }
@@ -2769,6 +2788,11 @@ void Object::HandleImpactNoSprite()
             if (pExplosion)
             {
                 pExplosion->SetDamageOwner(GetPedRefIdx());
+                #if defined(GTA2_NET_PLAY)
+                    net::engine::TagGangWeaponBlast(
+                        pExplosion,
+                        gPedRefTable_7F8->GetPedId(GetPedRefIdx()));
+                #endif
             }
             // Fall through
         }
@@ -3731,6 +3755,9 @@ Object* Object_5C::CreateExplosion(Fix16 x, Fix16 y, Fix16 z, Ang16 rot, s32 kin
     Object* pNewObject = NewPhysicsObj(objects::explosion_113, x, y, z, rot);
     if (pNewObject)
     {
+        #if defined(GTA2_NET_PLAY)
+            net::engine::ForgetGangWeaponBlast(pNewObject);
+        #endif
         pNewObject->mHasExplosion = true;
 
         if (!pNewObject->mpAny.pExplosion)

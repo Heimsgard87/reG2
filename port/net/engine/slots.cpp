@@ -22,6 +22,7 @@
 #include "Object_5C.hpp"
 #include "Source/SpriteGrid.hpp"
 #include "Source/Fix16_Rect.hpp"
+#include <unordered_map>
 
 namespace
 {
@@ -82,6 +83,8 @@ GangPowerGenerator gGangGenerators[] =
 };
 
 int gGangGeneratorGeneration = -1;
+// Direct weapon explosions and their originating factions.
+std::unordered_map<Object*, std::string> gGangWeaponBlasts;
 
 constexpr int kGangGeneratorsPerFaction = 3;
 
@@ -374,6 +377,107 @@ int net::engine::GangCombatOwnerSlot(Ped* ped)
 
     return slot;
 }
+void net::engine::ForgetGangWeaponBlast(Object* blast)
+{
+    if (GangWarfareEnabled() && blast)
+    {
+        gGangWeaponBlasts.erase(blast);
+    }
+}
+
+void net::engine::TagGangWeaponBlast(
+    Object* blast, int pedId)
+{
+    if (!GangWarfareEnabled() ||
+        !blast ||
+        pedId <= 0 ||
+        gGangGeneratorGeneration != GameGeneration())
+    {
+        return;
+    }
+
+    Ped* attacker = gPedManager->PedById(pedId);
+
+    const int slot = GangCombatOwnerSlot(attacker);
+
+    if (slot < 0)
+    {
+        return;
+    }
+
+    Player* player = GetPlayer(slot);
+    Ped* owner = player->mPlayerPed;
+
+    if (!owner->mpGang || !owner->mpGang->mUsed)
+    {
+        return;
+    }
+
+    gGangWeaponBlasts[blast] = std::string(
+        reinterpret_cast<const char*>(owner->mpGang->mName),
+        4);
+}
+
+bool net::engine::ProtectGangGenerator(
+    Object* target, Object* blast)
+{
+    if (!GangWarfareEnabled() ||
+    !target ||
+    !target->mSprite ||
+    target->mModel != objects::power_generator_281)
+{
+    return false;
+}
+
+// Clients receive generator destruction from the server.
+// Never predict the destruction locally.
+if (gPortServerDespawns)
+{
+    return true;
+}
+
+if (gGangGeneratorGeneration != GameGeneration())
+{
+    return false;
+}
+
+    const auto it = gGangWeaponBlasts.find(blast);
+
+    if (it == gGangWeaponBlasts.end())
+    {
+        return false;
+    }
+
+    const s32 tolerance = 8192;
+
+    for (const GangPowerGenerator& generator : gGangGenerators)
+    {
+        if (!generator.created ||
+            generator.destroyed ||
+            memcmp(generator.gangName, it->second.data(), 4) != 0)
+        {
+            continue;
+        }
+
+        const s32 dx = target->mSprite->mXy.x.mValue -
+                       Fix16(generator.x).mValue;
+
+        const s32 dy = target->mSprite->mXy.y.mValue -
+                       Fix16(generator.y).mValue;
+
+        const s32 dz = target->mSprite->mZpos.mValue -
+                       Fix16(generator.z).mValue;
+
+        if (dx >= -tolerance && dx <= tolerance &&
+            dy >= -tolerance && dy <= tolerance &&
+            dz >= -tolerance && dz <= tolerance)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
 {
@@ -531,6 +635,7 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
 if (gGangGeneratorGeneration != GameGeneration())
 {
     gGangGeneratorGeneration = GameGeneration();
+    gGangWeaponBlasts.clear();
 
     for (GangPowerGenerator& generator : gGangGenerators)
     {

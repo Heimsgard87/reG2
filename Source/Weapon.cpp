@@ -37,6 +37,9 @@ EXTERN_GLOBAL(Fix16, kFpOneEighth_706CC8);
 // Port: TWIN STICK shot leads.
 #include "../port/src/twin_stick.hpp"
 #endif
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 
 DEFINE_GLOBAL_INIT(Fix16, kFP16Quarter_706CF4, Fix16(0x1000, 0), 0x706CF4);
 DEFINE_GLOBAL_INIT(Fix16, kFP16Two_706EC0, Fix16(2), 0x706EC0);
@@ -616,12 +619,17 @@ void Weapon::throwable(s32 obj_idx, s32 throw_strength, s32 throw_charge)
                     if (obj_idx == objects::grenade_obj_183 && throw_charge == 96)
                     {
                         // maybe holding the grenade for too long
-                        gObject_5C->CreateExplosion(mpPed->get_cam_x(),
-                                                    mpPed->get_cam_y(),
-                                                    mpPed->get_cam_z(),
-                                                    mpPed->GetAimAngle(),
-                                                    explosion_type::small_18,
-                                                    mpPed->mId);
+                        Object* pExplosion = gObject_5C->CreateExplosion(
+                            mpPed->get_cam_x(),
+                            mpPed->get_cam_y(),
+                            mpPed->get_cam_z(),
+                            mpPed->GetAimAngle(),
+                            explosion_type::small_18,
+                            mpPed->mId);
+
+                    #if defined(GTA2_NET_PLAY)
+                    net::engine::TagGangWeaponBlast(pExplosion, mpPed->mId);
+                    #endif
                         if (mpPed->PedTypeIs(ped_type::player_2))
                         {
                             decrement_ammo();

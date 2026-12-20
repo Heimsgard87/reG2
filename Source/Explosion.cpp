@@ -17,6 +17,9 @@
 #include "../port/src/net_hooks.hpp" // gPortBlastHurts, gPortBlastDebris
 #include "../port/src/rand/particle.hpp" // the particles' draws, on their own stream in a network game (port/docs/netcode.md)
 #endif
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 
 DEFINE_GLOBAL(ExplosionPool*, gExplosionPool_7A8, 0x6FD5F0);
 DEFINE_GLOBAL(ExplosionPool_3D4*, gExplosionPool_3D4, 0x6FD5EC);
@@ -558,8 +561,16 @@ void Explosion::ApplyBlastDamage(u16 timerVal)
                 else
                 {
                     Object* pObject = pSprite->AsObject2C();
+
                     if (timerVal > explosion_timer::damage_phase_50 && timerVal < 60u)
                     {
+                    #if defined(GTA2_NET_PLAY)
+                        if (net::engine::ProtectGangGenerator(pObject, mpObj2C))
+                        {
+                        continue;
+                        }
+                    #endif
+
                         pObject->OnExplosionNearby(this->mpObj2C->mPedRefIdx);
                     }
                 }

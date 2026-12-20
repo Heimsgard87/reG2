@@ -6594,12 +6594,21 @@ bool Char::HandlePedObjectHit(Object* pObject)
     const s32 pedId = gPedRefTable_7F8->GetPedId(idx);
     if (pObject->mModel == objects::rocket_bullet_128 || pObject->mModel == objects::moving_molotov_138 || pObject->mModel == objects::mine_10 && !gCharB4_HitByMine_6FDB59)
     {
-        gObject_5C->CreateExplosion(mSpritePtr->mXy.x,
-                                    mSpritePtr->mXy.y,
-                                    mSpritePtr->mZpos,
-                                    kAng0_6FDB34,
-                                    explosion_type::small_18,
-                                    pedId);
+        Object* pExplosion = gObject_5C->CreateExplosion(
+        mSpritePtr->mXy.x,
+        mSpritePtr->mXy.y,
+        mSpritePtr->mZpos,
+        kAng0_6FDB34,
+        explosion_type::small_18,
+        pedId);
+
+    #if defined(GTA2_NET_PLAY)
+    if (pObject->mModel == objects::rocket_bullet_128 ||
+        pObject->mModel == objects::moving_molotov_138)
+    {
+        net::engine::TagGangWeaponBlast(pExplosion, pedId);
+    }
+#endif
         if (pObject->mModel == objects::mine_10)
         {
             gCharB4_HitByMine_6FDB59 = 1;

@@ -8,6 +8,7 @@
 #include <vector>
 
 class Ped;
+class Object;
 
 namespace net
 {
@@ -33,6 +34,9 @@ struct NetworkGame
 // Before WinMain: the game boots this network game (with -N on its command line)
 void StartNetworkGame(const NetworkGame& game);
 bool GangWarfareEnabled();
+void ForgetGangWeaponBlast(Object* blast);
+void TagGangWeaponBlast(Object* blast, int pedId);
+bool ProtectGangGenerator(Object* target, Object* blast);
 std::string GangSurveyPosition(int slot);
 std::vector<std::string> DetectGangGeneratorDestruction(
     const Snapshot& world);
