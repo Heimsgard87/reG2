@@ -238,8 +238,14 @@ bool ObjectIsPickup(int model)
 // What the server sends (pickups.cpp's Usable): a pickup, a roadblock's barrier, a car's mine or oil
 bool ObjectModelKnown(int model)
 {
-    return Definition(model) && (ObjectIsPickup(model) || model == objects::roadblock_21 || model == objects::mine_10 ||
-                                 model == objects::animating_oil_8 || model == objects::oil_9);
+    return Definition(model) &&
+           (ObjectIsPickup(model) ||
+            model == objects::roadblock_21 ||
+            model == objects::mine_10 ||
+            model == objects::animating_oil_8 ||
+            model == objects::oil_9 ||
+            (net::engine::GangWarfareEnabled() &&
+             model == objects::blue_phone_164));
 }
 } // namespace
 

@@ -1,5 +1,6 @@
 // GetLength_41E260 compares against this TU's zero
 #define FIX16_POINT_ZERO kFpZero_6F8E10
+#include <stdio.h>
 #include "Object_5C.hpp"
 #include "explosion_type.hpp"
 #include "instance_limit_kind.hpp"
@@ -3323,10 +3324,34 @@ Object* Object_5C::NewPhysicsObj(s32 object_type, Fix16 xpos, Fix16 ypos, Fix16 
     if (pNewObj)
     {
         pNewObj->AssignToBucket();
+
+#if defined(GTA2_NET_PLAY)
+        switch (object_type)
+        {
+            case 163: // Blue idle
+            case 164: // Blue ringing
+            case 174: // Dead phone
+            case 176: // Red idle
+            case 177: // Red ringing
+            case 178: // Yellow idle
+            case 179: // Yellow ringing
+            case 180: // Green idle
+            case 181: // Green ringing
+                printf("gang phone object: model=%d id=%d pos=(%.2f, %.2f, %.2f)\n",
+                       (int)object_type,
+                       (int)pNewObj->mId,
+                       xpos.mValue / 16384.0,
+                       ypos.mValue / 16384.0,
+                       zpos.mValue / 16384.0);
+                break;
+
+            default:
+                break;
+        }
+#endif
     }
     return pNewObj;
 }
-
 MATCH_FUNC(0x5299f0)
 Object* Object_5C::NewWithPedRefIdx(s32 object_type, u32 ped_ref_idx, Fix16 xpos, Fix16 ypos, Fix16 zpos)
 {

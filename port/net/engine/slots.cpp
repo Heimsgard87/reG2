@@ -19,12 +19,18 @@
 #include "Source/ped_graphic_type.hpp"
 #include <string.h>
 #include "Gang.hpp"
+#include "Object_5C.hpp"
 
 namespace
 {
 // A slot's look + 1 (0: not known yet), from the ped the map script gave it, this game's (gRemapGame)
 u8 gRemap[MAX_PLAYERS];
 int gRemapGame = -1;
+int gGangTestPhoneId = -1;
+int gGangTestPhoneGeneration = -1;
+
+int gGangPhoneTouchedBy[MAX_PLAYERS] = {};
+int gGangPhoneWasTouchedBy[MAX_PLAYERS] = {};
 
 void ForgetLooksOfLastGame()
 {
@@ -206,6 +212,11 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
 
     gang->SetRemap((char_type)remap);
     gang->SetAngryWeapon(streetWeapon);
+    printf("gang info phone: %.4s pos=(%.2f, %.2f, %.2f)\n",
+       gangName,
+       gang->mInfoPhoneX.mValue / 16384.0,
+       gang->mInfoPhoneY.mValue / 16384.0,
+       gang->mInfoPhoneZ.mValue / 16384.0);
 
     printf("gang: %.4s street weapon set to %d\n",
        gangName, streetWeapon);
@@ -214,6 +225,127 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
        (unsigned)gang->mBasicWeapon,
        (unsigned)gang->mAngryWeapon,
        (unsigned)gang->mHateWeapon);
+
+        // Temporary experimental recruitment telephone.
+if (memcmp(gangName, "zaib", 4) == 0 &&
+    gMap_0x370 && gObject_5C)
+{
+    Fix16 x = Fix16(221) + Fix16(1) / Fix16(2);
+    Fix16 y = Fix16(71) + Fix16(1) / Fix16(2);
+    Fix16 z = Fix16(3);
+
+    Object* phone = gObject_5C->NewPhysicsObjUnlessBlocked(
+        objects::blue_phone_164,
+        x, y, z,
+        Ang16(0));
+    gGangTestPhoneId = phone ? (int)phone->mId : -1;
+    gGangTestPhoneGeneration = GameGeneration();
+
+    memset(gGangPhoneTouchedBy, 0, sizeof(gGangPhoneTouchedBy));
+    memset(gGangPhoneWasTouchedBy, 0, sizeof(gGangPhoneWasTouchedBy));
+
+    printf("gang test phone: %s at (%.2f, %.2f, %.2f)\n",
+           phone ? "created" : "failed",
+           x.mValue / 16384.0,
+           y.mValue / 16384.0,
+           z.mValue / 16384.0);
+}
+
+return true;
+}
+void net::engine::ReportGangPhoneTouch(
+    int slot, int pedId, int phoneId)
+{
+    if (!GangWarfareEnabled() ||
+        slot < 0 || slot >= MAX_PLAYERS ||
+        pedId <= 0 ||
+        gGangTestPhoneGeneration != GameGeneration() ||
+        phoneId != gGangTestPhoneId)
+    {
+        return;
+    }
+
+    gGangPhoneTouchedBy[slot] = pedId;
+}
+
+bool net::engine::ConsumeGangPhoneTouch(int slot)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS ||
+        gGangTestPhoneGeneration != GameGeneration())
+    {
+        return false;
+    }
+
+    const int touchedBy = gGangPhoneTouchedBy[slot];
+    const int previous = gGangPhoneWasTouchedBy[slot];
+
+    gGangPhoneTouchedBy[slot] = 0;
+    gGangPhoneWasTouchedBy[slot] = touchedBy;
+
+    return touchedBy != 0 &&
+           touchedBy != previous &&
+           SlotInGame(slot) &&
+           GetPlayer(slot)->mPlayerPed->get_id() == touchedBy;
+}
+
+bool net::engine::RecruitPlayerGangFromPhone(int slot)
+{
+    if (!GangWarfareEnabled() ||
+        slot < 0 || slot >= MAX_PLAYERS ||
+        !SlotInGame(slot))
+    {
+        return false;
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+    if (ped->isDead() ||
+        p->mWastedOrBusted ||
+        InCarTransition(ped) ||
+        ped->mCar ||
+        !ped->mGameObject ||
+        !ped->mpGang)
+    {
+        return false;
+    }
+
+    // Experimental Zaibatsu telephone.
+    if (memcmp(ped->mpGang->mName, "zaib", 4) != 0)
+    {
+        return false;
+    }
+
+    // Limit the experiment to one follower.
+    if (ped->mPedGroup &&
+        (ped->mPedGroup->mPedLeader != ped ||
+         ped->mPedGroup->mCount34 != 0))
+    {
+        return false;
+    }
+
+    Ped* recruit = gPedManager->SpawnPedAt(
+        Fix16(220) + Fix16(1) / Fix16(2),
+        Fix16(70) + Fix16(1) / Fix16(2),
+        Fix16(3),
+        (u8)ped->mRemap,
+        Ang16(0));
+
+    if (!recruit)
+    {
+        return false;
+    }
+
+    if (!ped->mPedGroup)
+    {
+        ped->SpawnPedGroupFollowers(0);
+    }
+
+    ped->mPedGroup->add_ped_to_end_of_list(recruit);
+    recruit->SetupFollower(ped, weapon_type::smg);
+
+    printf("gang phone: slot %d recruited SMG follower %d\n",
+           slot, (int)recruit->get_id());
 
     return true;
 }

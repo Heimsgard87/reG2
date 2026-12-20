@@ -37,8 +37,10 @@
 #include "root_sound.hpp"
 #include "sprite.hpp"
 #include "winmain.hpp"
+#include "port/net/engine/engine.hpp"
 #include "ped_graphic_type.hpp"
 #include "block_face.hpp"
+#include <stdio.h>
 #if defined(GTA2_PORT)
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #endif
@@ -6508,9 +6510,22 @@ MATCH_FUNC(0x5535B0)
 bool Char::PhoneTouched(Object* pObject)
 {
     Ped* pPed = mpPed;
+
     if (pPed->mPlayer)
     {
-        return gScriptManager->AnswerPhone(pPed->get_id(), pObject->mId);
+#if defined(GTA2_NET_PLAY)
+        if (net::engine::GangWarfareEnabled() &&
+            pObject->mModel == objects::blue_phone_164)
+        {
+            net::engine::ReportGangPhoneTouch(
+    pPed->mPlayer->mPlayerIdx,
+    pPed->get_id(),
+    pObject->mId);
+        }
+#endif
+
+        return gScriptManager->AnswerPhone(
+            pPed->get_id(), pObject->mId);
     }
     else
     {

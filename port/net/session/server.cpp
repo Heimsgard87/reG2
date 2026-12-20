@@ -1715,6 +1715,19 @@ void net::Server::RunGangRecruitment()
     {
         Slot& s = mSlots[i];
 
+        if (engine::ConsumeGangPhoneTouch((int)i) &&
+    mStarted &&
+    !engine::MapChangePending() &&
+    engine::CurrentRound().phase == kPhasePlaying &&
+    s.used &&
+    s.gangAffiliation == "zaibatsu")
+{
+    if (engine::RecruitPlayerGangFromPhone((int)i))
+    {
+        Notice((int)i, "Zaibatsu reinforcement dispatched.");
+    }
+}
+
         const bool hornActive = mStarted &&
                                 !engine::MapChangePending() &&
                                 s.used &&

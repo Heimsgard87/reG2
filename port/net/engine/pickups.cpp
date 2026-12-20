@@ -24,8 +24,13 @@ std::unordered_map<uint32_t, Object*> gObjects; // NetId -> this game's pickup
 bool Usable(const Object* o)
 {
     return o && o->mSprite && o->mDefinition && !o->mRemovalState &&
-           (const_cast<Object*>(o)->IsPickup() || o->mModel == objects::roadblock_21 || o->mModel == objects::mine_10 ||
-            o->mModel == objects::animating_oil_8 || o->mModel == objects::oil_9);
+           (const_cast<Object*>(o)->IsPickup() ||
+            o->mModel == objects::roadblock_21 ||
+            o->mModel == objects::mine_10 ||
+            o->mModel == objects::animating_oil_8 ||
+            o->mModel == objects::oil_9 ||
+            (net::engine::GangWarfareEnabled() &&
+             o->mModel == objects::blue_phone_164));
 }
 
 // Every live object, whether on the pool's list or not: a barrier is made off it (Object_5C::CreateObject, a
