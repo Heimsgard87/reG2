@@ -40,6 +40,7 @@ bool ProtectGangGenerator(Object* target, Object* blast);
 std::string GangSurveyPosition(int slot);
 std::vector<std::string> DetectGangGeneratorDestruction(
     const Snapshot& world);
+    std::vector<std::string> RestoreGangGenerators();
 bool GangPhoneNavigationTarget(int slot, int& x, int& y, int& z);
 typedef void (*GangFragHook)(int killer, int victim, void* user);
 

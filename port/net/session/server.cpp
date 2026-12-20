@@ -1770,9 +1770,20 @@ void net::Server::Frame()
     RecallArenaBots();
     mProbe.Tests(mTick, (int)mSlots.size());
 
-    RunGangRecruitment();
-    Snapshot world;
-    engine::Capture(world);
+    if (mConfig.game.gangWarfare &&
+    mStarted &&
+    !engine::MapChangePending())
+{
+    for (const std::string& notice :
+         engine::RestoreGangGenerators())
+    {
+        Notice(-1, notice);
+    }
+}
+
+RunGangRecruitment();
+Snapshot world;
+engine::Capture(world);
     world.tick = mTick;
     if (mConfig.game.gangWarfare &&
         mStarted &&

@@ -23,6 +23,7 @@
 #include "Source/SpriteGrid.hpp"
 #include "Source/Fix16_Rect.hpp"
 #include <unordered_map>
+#include "Source/ObjectPool.hpp"
 
 namespace
 {
@@ -62,6 +63,7 @@ struct GangPowerGenerator
     bool attempted = false;
     bool created = false;
     bool destroyed = false;
+    long long restoreAtUs = 0;
 };
 
 GangPowerGenerator gGangGenerators[] =
@@ -87,6 +89,7 @@ int gGangGeneratorGeneration = -1;
 std::unordered_map<Object*, std::string> gGangWeaponBlasts;
 
 constexpr int kGangGeneratorsPerFaction = 3;
+constexpr long long kGangGeneratorRepairUs = 120LL * 1000000LL;
 
 int GangGeneratorsRemaining(const char* gangName)
 {
@@ -642,6 +645,7 @@ if (gGangGeneratorGeneration != GameGeneration())
         generator.attempted = false;
         generator.created = false;
         generator.destroyed = false;
+        generator.restoreAtUs = 0;
     }
 }
 
@@ -717,6 +721,7 @@ std::vector<std::string> net::engine::DetectGangGeneratorDestruction(
                 e.f[kObjZ] <= z + tolerance)
             {
                 generator.destroyed = true;
+                generator.restoreAtUs = GameNowUs() + kGangGeneratorRepairUs;
 
                 std::string message =
                     std::string(generator.displayName) + " " +
@@ -739,6 +744,134 @@ std::vector<std::string> net::engine::DetectGangGeneratorDestruction(
                 break;
             }
         }
+    }
+
+    return notices;
+}
+std::vector<std::string> net::engine::RestoreGangGenerators()
+{
+    std::vector<std::string> notices;
+
+    if (!GangWarfareEnabled() ||
+        gGangGeneratorGeneration != GameGeneration() ||
+        !gObject_5C ||
+        !gObject_2C_Pool ||
+        !gSpriteGrid_1)
+    {
+        return notices;
+    }
+
+    const long long nowUs = GameNowUs();
+
+    if (!ObjectModelUsable(objects::power_generator_281))
+    {
+        return notices;
+    }
+
+    for (GangPowerGenerator& generator : gGangGenerators)
+    {
+        if (!generator.created ||
+            !generator.destroyed ||
+            nowUs < generator.restoreAtUs)
+        {
+            continue;
+        }
+
+        // Retry at most once per second if the site is obstructed.
+        generator.restoreAtUs = nowUs + 1000000LL;
+
+        const Fix16 x = Fix16(generator.x);
+        const Fix16 y = Fix16(generator.y);
+        const Fix16 z = Fix16(generator.z);
+
+        Object* wreck = nullptr;
+
+        const s32 tolerance = 8192;
+
+        // Locate the destroyed generator in the object pool.
+        for (Object& object : gObject_2C_Pool->mPool)
+        {
+            if (!object.mSprite ||
+                !object.mDefinition ||
+                object.mRemovalState ||
+                object.mModel != objects::destroyed_powergen_282)
+            {
+                continue;
+            }
+
+            const s32 dx = object.mSprite->mXy.x.mValue - x.mValue;
+            const s32 dy = object.mSprite->mXy.y.mValue - y.mValue;
+            const s32 dz = object.mSprite->mZpos.mValue - z.mValue;
+
+            if (dx >= -tolerance && dx <= tolerance &&
+                dy >= -tolerance && dy <= tolerance &&
+                dz >= -tolerance && dz <= tolerance)
+            {
+                wreck = &object;
+                break;
+            }
+        }
+
+        // Check that the repair site is clear,
+        // excluding the wreck itself.
+        const Fix16 half = Fix16(1) / Fix16(2);
+
+        Fix16_Rect rect;
+        rect.SetBounds(x - half, x + half,
+                       y - half, y + half);
+
+        rect.SetHiLowZ(z - half, z + half);
+
+        if (gSpriteGrid_1->CheckRectForCollisions(
+                &rect,
+                true,
+                sprite_types_enum::none_0,
+                wreck ? wreck->mSprite : nullptr))
+        {
+            continue;
+        }
+
+        // Remove the old generator before creating its replacement.
+        const bool hadWreck = wreck != nullptr;
+
+        if (wreck)
+        {
+            wreck->Dealloc();
+        }
+
+        Object* restored = gObject_5C->NewPhysicsObjUnlessBlocked(
+            objects::power_generator_281,
+            x, y, z, Ang16(0));
+
+        if (!restored)
+        {
+            // Keep the wreck if we cannot complete the repair.
+            if (hadWreck)
+            {
+                gObject_5C->NewPhysicsObjUnlessBlocked(
+                    objects::destroyed_powergen_282,
+                    x, y, z, Ang16(0));
+            }
+
+            continue;
+        }
+
+        generator.destroyed = false;
+        generator.restoreAtUs = 0;
+
+        const int remaining =
+            GangGeneratorsRemaining(generator.gangName);
+
+        std::string message =
+            std::string(generator.displayName) + " " +
+            generator.siteName +
+            " power generator restored! (" +
+            std::to_string(remaining) +
+            "/3 online)";
+
+        printf("gang power: %s\n", message.c_str());
+
+        notices.push_back(message);
     }
 
     return notices;
