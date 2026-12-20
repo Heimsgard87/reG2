@@ -1723,12 +1723,13 @@ if (phoneId >= 0 &&
     engine::CurrentRound().phase == kPhasePlaying &&
     s.used)
 {
-    if (const char* faction =
-            engine::RecruitPlayerGangFromPhone((int)i, phoneId))
-    {
-        Notice((int)i,
-               std::string(faction) + " reinforcement dispatched.");
-    }
+    const std::string message =
+    engine::RecruitPlayerGangFromPhone((int)i, phoneId);
+
+if (!message.empty())
+{
+    Notice((int)i, message);
+}
 }
 
         const bool hornActive = mStarted &&
