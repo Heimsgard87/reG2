@@ -48,6 +48,13 @@ GangRecruitmentPhone gGangPhones[] =
 };
 
 int gGangPhoneGeneration = -1;
+constexpr int kGangTestGeneratorX = 218;
+constexpr int kGangTestGeneratorY = 71;
+constexpr int kGangTestGeneratorZ = 3;
+
+int gGangTestGeneratorGeneration = -1;
+bool gGangTestGeneratorCreated = false;
+bool gGangTestGeneratorDestroyed = false;
 constexpr int kGangStreetLimit = 3;
 constexpr int kGangPhoneLimit = 4;
 constexpr int kGangFollowerLimit =
@@ -434,19 +441,20 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
                    z.mValue / 16384.0);
         }
     }
-    // Experimental Zaibatsu power generator.
-    static int generatorGeneration = -1;
-
+        // Experimental Zaibatsu power generator.
     if (GangWarfareEnabled() &&
         gObject_5C &&
         memcmp(gangName, "zaib", 4) == 0 &&
-        generatorGeneration != GameGeneration())
+        gGangTestGeneratorGeneration != GameGeneration())
     {
-        generatorGeneration = GameGeneration();
+        gGangTestGeneratorGeneration = GameGeneration();
+        gGangTestGeneratorDestroyed = false;
 
-        const Fix16 x = Fix16(218) + Fix16(1) / Fix16(2);
-        const Fix16 y = Fix16(71) + Fix16(1) / Fix16(2);
-        const Fix16 z = Fix16(3);
+        const Fix16 x = Fix16(kGangTestGeneratorX) +
+                       Fix16(1) / Fix16(2);
+        const Fix16 y = Fix16(kGangTestGeneratorY) +
+                       Fix16(1) / Fix16(2);
+        const Fix16 z = Fix16(kGangTestGeneratorZ);
 
         Object* generator = nullptr;
 
@@ -457,11 +465,51 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
                 x, y, z, Ang16(0));
         }
 
+        gGangTestGeneratorCreated = generator != nullptr;
+
         printf("gang test generator: %s at (%.2f, %.2f, %.2f)\n",
                generator ? "created" : "failed",
                x.ToFloat(), y.ToFloat(), z.ToFloat());
     }
 return true;
+}
+bool net::engine::DetectGangGeneratorDestruction(
+    const Snapshot& world)
+{
+    if (!GangWarfareEnabled() ||
+        gGangTestGeneratorGeneration != GameGeneration() ||
+        !gGangTestGeneratorCreated ||
+        gGangTestGeneratorDestroyed)
+    {
+        return false;
+    }
+
+    const s32 x = (Fix16(kGangTestGeneratorX) +
+                   Fix16(1) / Fix16(2)).mValue;
+
+    const s32 y = (Fix16(kGangTestGeneratorY) +
+                   Fix16(1) / Fix16(2)).mValue;
+
+    const s32 tolerance = 8192; // Half a map block.
+
+    for (const EntityState& e : world.entities)
+    {
+        if (e.type == kEntityObject &&
+            e.f[kObjModel] == objects::destroyed_powergen_282 &&
+            e.f[kObjX] >= x - tolerance &&
+            e.f[kObjX] <= x + tolerance &&
+            e.f[kObjY] >= y - tolerance &&
+            e.f[kObjY] <= y + tolerance)
+        {
+            gGangTestGeneratorDestroyed = true;
+
+            printf("gang: Zaibatsu power generator destroyed\n");
+
+            return true;
+        }
+    }
+
+    return false;
 }
 void net::engine::ReportGangPhoneTouch(
     int slot, int pedId, int phoneId)

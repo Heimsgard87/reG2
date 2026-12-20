@@ -1766,6 +1766,13 @@ void net::Server::Frame()
     Snapshot world;
     engine::Capture(world);
     world.tick = mTick;
+    if (mConfig.game.gangWarfare &&
+    mStarted &&
+    !engine::MapChangePending() &&
+    engine::DetectGangGeneratorDestruction(world))
+{
+    Notice(-1, "Zaibatsu power generator destroyed!");
+}
     mProbe.Captured(mTick, world);
     CheckWorld(world);
     SetNextInputs(world);

@@ -33,6 +33,7 @@ struct NetworkGame
 // Before WinMain: the game boots this network game (with -N on its command line)
 void StartNetworkGame(const NetworkGame& game);
 bool GangWarfareEnabled();
+bool DetectGangGeneratorDestruction(const Snapshot& world);
 bool GangPhoneNavigationTarget(int slot, int& x, int& y, int& z);
 typedef void (*GangFragHook)(int killer, int victim, void* user);
 
