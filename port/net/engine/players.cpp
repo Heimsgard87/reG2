@@ -559,6 +559,8 @@ e.f[kPlayerState] =
     e.f[kPlayerReload] = weapon ? weapon->mReloadTimer : 0;
     e.f[kPlayerRemap] = (u8)ped->mRemap;
     e.f[kPlayerGang] = GangIdx(ped->mpGang);
+    e.f[kPlayerGangPower] =
+    net::engine::GangPowerForSlot((int)e.id - 1) + 1;
     CapturePhases(ped, e, kPlayerPhase);
     out.entities.push_back(e);
 }
@@ -613,6 +615,17 @@ void net::engine::SettlePlayerCar(const EntityState& e)
 int net::engine::PlayerGang(const EntityState& e)
 {
     return e.f[kPlayerGang];
+}
+int net::engine::PlayerGangPower(const EntityState& e)
+{
+    if (e.type != kEntityPlayer ||
+        e.f[kPlayerGangPower] < 1 ||
+        e.f[kPlayerGangPower] > 4)
+    {
+        return -1;
+    }
+
+    return e.f[kPlayerGangPower] - 1;
 }
 bool net::engine::ApplyPlayer(const EntityState& e)
 {

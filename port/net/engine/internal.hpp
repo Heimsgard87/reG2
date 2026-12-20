@@ -90,6 +90,7 @@ enum PlayerField
     kPlayerReload, // its weapon's reload timer (Weapon::mReloadTimer): the ticks a held fire shoots on
     kPlayerRemap, // the player's pedestrian appearance
     kPlayerGang, // the player's network gang identity
+    kPlayerGangPower, // faction generator capacity
     kPlayerPhase, // its phase (PhaseField)
 };
 enum PlayerState

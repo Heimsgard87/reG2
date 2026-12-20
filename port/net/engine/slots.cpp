@@ -423,6 +423,26 @@ bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
 
     return true;
 }
+int net::engine::GangPowerForSlot(int slot)
+{
+    if (!GangWarfareEnabled() ||
+        slot < 0 || slot >= MAX_PLAYERS ||
+        !SlotInGame(slot))
+    {
+        return -1;
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+    if (!ped->mpGang || !ped->mpGang->mUsed)
+    {
+        return -1;
+    }
+
+    return GangGeneratorsRemaining(
+        reinterpret_cast<const char*>(ped->mpGang->mName));
+}
 bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapon)
 {
     if (!gangName || !gGangPool_CA8 || remap < 0 || remap > 14)

@@ -43,6 +43,8 @@ void SetGangFragHook(GangFragHook hook, void* user);
 void ReportGangFrag(int killer, int victim);
 void ReportGangPhoneTouch(int slot, int pedId, int phoneId);
 int ConsumeGangPhoneTouch(int slot);
+int GangPowerForSlot(int slot);
+int PlayerGangPower(const EntityState& e);
 std::string RecruitPlayerGangFromPhone(int slot, int phoneId);
 // Once per network frame, before drawing (NetPlay::SendToAll): a server's after the tick, a client's before it
 typedef void (*FrameHook)(void* user);
@@ -256,6 +258,7 @@ struct FactionMenuRow
     int icon;
 };
 
+void SetGangPowerHud(int power, int icon);
 void SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
     int cursor);

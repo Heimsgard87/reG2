@@ -2123,6 +2123,45 @@ void net::Client::ShowRound()
     engine::SetNetPanel(lines);
 
     const bool choosingFaction = FactionMenuActive();
+    int gangPower = -1;
+    int gangIcon = -1;
+
+    if (mConnected && !mLeft && !choosingFaction)
+    {
+        for (const EntityState& e : snap.entities)
+        {
+            int slot = 0;
+            uint32_t buttons = 0;
+
+            if (!engine::PlayerOf(e, &slot, &buttons) ||
+                slot != mSlot)
+            {
+                continue;
+            }
+
+        gangPower = engine::PlayerGangPower(e);
+
+        const int gangIndex = engine::PlayerGang(e);
+
+        if (gangIndex != 0)
+        {
+            for (const FactionMenuChoice& choice :
+                 kFactionMenuChoices)
+            {
+                if (engine::GangMenuIndex(choice.engineName) ==
+                    gangIndex)
+                {
+                    gangIcon = choice.icon;
+                    break;
+                }
+            }
+        }
+
+        break;
+    }
+}
+
+engine::SetGangPowerHud(gangPower, gangIcon);
 
 std::vector<engine::FactionMenuRow> factionRows;
 

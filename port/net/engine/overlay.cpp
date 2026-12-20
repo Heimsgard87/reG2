@@ -14,6 +14,9 @@
 #include <chrono>
 #include <string>
 #include <vector>
+#if defined(GTA2_PORT_SDL)
+#include "port/src/minimap_internal.hpp"
+#endif
 
 namespace
 {
@@ -50,6 +53,8 @@ struct FactionMenuLine
 
 std::vector<FactionMenuLine> gFactionChoices;
 int gFactionCursor = -1;
+int gGangPowerLevel = -1;
+int gGangPowerIcon = -1;
 struct ChatLine
 {
     std::vector<wchar_t> text;
@@ -90,6 +95,11 @@ void net::engine::SetNetPanel(const std::vector<std::string>& lines)
         gPanel[i].assign(lines[i].size() + 1, 0);
         Widen(lines[i], gPanel[i].data(), gPanel[i].size());
     }
+}
+void net::engine::SetGangPowerHud(int power, int icon)
+{
+    gGangPowerLevel = power;
+    gGangPowerIcon = icon;
 }
 void net::engine::SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
@@ -203,6 +213,90 @@ s32 DrawCentredWrapped(const wchar_t* text, s32 w, s32 y, s32 lineHeight)
         y += lineHeight;
     }
     return y;
+}
+void DrawGangPowerHud()
+{
+#if defined(GTA2_PORT_SDL)
+    if (!net::engine::GangWarfareEnabled() ||
+        gGangPowerLevel < 0 ||
+        gGangPowerLevel > 3 ||
+        gGangPowerIcon < 0)
+    {
+        return;
+    }
+
+    // Position in the HUD's 640x480 layout.
+    constexpr s32 iconX = 18;
+    constexpr s32 iconY = 42;
+
+    constexpr s32 meterX = 34;
+    constexpr s32 meterY = 37;
+
+    constexpr s32 segmentWidth = 11;
+    constexpr s32 segmentHeight = 9;
+    constexpr s32 segmentGap = 3;
+
+    // Draw the faction emblem.
+    DrawFigureScaled(
+        sprite_types_enum::user_6,
+        gGangPowerIcon,
+        iconX, iconY,
+        Ang16(0),
+        palette_types_enum::sprites_2,
+        0, 0, 0);
+
+    // Traffic-light colours.
+    const u32 green =
+        PortMinimap::Rgba(0.25f, 0.90f, 0.32f, 1.0f);
+
+    const u32 amber =
+        PortMinimap::Rgba(1.0f, 0.72f, 0.12f, 1.0f);
+
+    const u32 red =
+        PortMinimap::Rgba(0.95f, 0.18f, 0.12f, 1.0f);
+
+    const u32 inactive =
+        PortMinimap::Rgba(0.12f, 0.14f, 0.13f, 0.9f);
+
+    const u32 border =
+        PortMinimap::Rgba(0.44f, 0.46f, 0.42f, 0.9f);
+
+    const u32 active =
+        gGangPowerLevel == 3 ? green :
+        gGangPowerLevel == 2 ? amber : red;
+
+    // Convert HUD layout coordinates into screen pixels.
+    auto rect = [](s32 left, s32 top,
+                   s32 right, s32 bottom, u32 colour)
+    {
+        PortMinimap::DrawRect(
+            UI_X(Fix16(left)).ToFloat(),
+            UI_Y(Fix16(top)).ToFloat(),
+            UI_X(Fix16(right)).ToFloat(),
+            UI_Y(Fix16(bottom)).ToFloat(),
+            colour);
+    };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        const s32 x =
+            meterX + i * (segmentWidth + segmentGap);
+
+        // Outer housing.
+        rect(
+            x, meterY,
+            x + segmentWidth,
+            meterY + segmentHeight,
+            gGangPowerLevel == 0 ? red : border);
+
+        // Illuminated or extinguished segment.
+        rect(
+            x + 1, meterY + 1,
+            x + segmentWidth - 1,
+            meterY + segmentHeight - 1,
+            i < gGangPowerLevel ? active : inactive);
+    }
+#endif
 }
 s32 DrawFactionMenu(s32 w, s32 y, s32 lineHeight)
 {
@@ -405,6 +499,10 @@ void net::engine::DrawOverlay()
     if (factionMenu)
     {
         panelY = DrawFactionMenu(w, panelY, kLine);
+    }
+    if (!board && !factionMenu && !MenuOpen())
+    {
+        DrawGangPowerHud();
     }
 
     for (size_t i = 0;

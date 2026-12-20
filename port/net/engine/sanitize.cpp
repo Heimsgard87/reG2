@@ -250,6 +250,7 @@ bool ObjectModelKnown(int model)
                Definition(objects::powergen_light_284)) ||
               model == objects::destroyed_powergen_282)));
 }
+
 } // namespace
 
 void net::engine::SanitizeSnapshot(Snapshot& snap)
@@ -311,6 +312,12 @@ void net::engine::SanitizeSnapshot(Snapshot& snap)
         {
             Set(e, kPlayerGang, 0);
         }
+        if (e.type == kEntityPlayer &&
+            (e.f[kPlayerGangPower] < 0 ||
+             e.f[kPlayerGangPower] > 4))
+    {
+            Set(e, kPlayerGangPower, 0);
+    }
         // A phase is a PhaseCode (else none), a throw's outcome 1..3 (0: not thrown, its other bits with it)
         const int phase = e.type == kEntityPlayer ? kPlayerPhase : e.type == kEntityPed ? kPedPhase : -1;
         if (phase >= 0 && (e.f[phase + kPhase] & 7) > kPhaseDoor)
