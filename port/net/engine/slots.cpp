@@ -20,6 +20,8 @@
 #include <string.h>
 #include "Gang.hpp"
 #include "Object_5C.hpp"
+#include "Source/SpriteGrid.hpp"
+#include "Source/Fix16_Rect.hpp"
 
 namespace
 {
@@ -147,6 +149,44 @@ void RecordGangPhoneFollower(int slot, Ped* recruit)
             return;
         }
     }
+}
+bool GangRecruitSpawnClear(Fix16 x, Fix16 y, Fix16 z)
+{
+    if (!gMap_0x370 || !gSpriteGrid_1)
+    {
+        return false;
+    }
+
+    if (gMap_0x370->FindGroundZForCoord(x, y) != z)
+    {
+        return false;
+    }
+
+    const Fix16 radius = Fix16(1) / Fix16(4);
+
+    Fix16_Rect rect;
+
+    rect.mLeft = x - radius;
+    rect.mRight = x + radius;
+    rect.mTop = y - radius;
+    rect.mBottom = y + radius;
+    rect.mLowZ = z - radius;
+    rect.mHighZ = z + radius;
+
+    if (gSpriteGrid_1->CheckRectForCollisions(
+            &rect, false, sprite_types_enum::none_0, nullptr))
+    {
+        return false;
+    }
+
+    if (gSpriteGrid_2 &&
+        gSpriteGrid_2->CheckRectForCollisions(
+            &rect, false, sprite_types_enum::none_0, nullptr))
+    {
+        return false;
+    }
+
+    return true;
 }
 void ForgetLooksOfLastGame()
 {
@@ -488,16 +528,39 @@ if (phoneCount >= kGangPhoneLimit ||
     return nullptr;
 }
 
+    int spawned = 0;
+
+const Fix16 z = Fix16(station->spawnZ);
+
+// Try four positions within the designated spawn block.
+for (int position = 0; position < 4; ++position)
+{
+    if (spawned >= 2 ||
+        phoneCount + spawned >= kGangPhoneLimit ||
+        totalCount + spawned >= kGangFollowerLimit)
+    {
+        break;
+    }
+
+    const Fix16 x = Fix16(station->spawnX) +
+        Fix16((position & 1) ? 3 : 1) / Fix16(4);
+
+    const Fix16 y = Fix16(station->spawnY) +
+        Fix16((position & 2) ? 3 : 1) / Fix16(4);
+
+    if (!GangRecruitSpawnClear(x, y, z))
+    {
+        continue;
+    }
+
     Ped* recruit = gPedManager->SpawnPedAt(
-        Fix16(station->spawnX) + Fix16(1) / Fix16(2),
-        Fix16(station->spawnY) + Fix16(1) / Fix16(2),
-        Fix16(station->spawnZ),
+        x, y, z,
         (u8)ped->mRemap,
         Ang16(0));
 
     if (!recruit)
     {
-        return nullptr;
+        break;
     }
 
     if (!ped->mPedGroup)
@@ -509,12 +572,16 @@ if (phoneCount >= kGangPhoneLimit ||
     recruit->SetupFollower(ped, weapon_type::smg);
     RecordGangPhoneFollower(slot, recruit);
 
+    ++spawned;
+
     printf("gang phone: %s slot %d recruited SMG follower %d\n",
            station->displayName,
-           slot,
-           (int)recruit->get_id());
+           slot, (int)recruit->get_id());
+}
 
-    return station->displayName;
+printf("gang phone: dispatched %d reinforcement(s)\n", spawned);
+
+return spawned > 0 ? station->displayName : nullptr;
 }
 bool net::engine::RecruitPlayerGang(int slot)
 {
