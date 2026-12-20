@@ -48,13 +48,79 @@ GangRecruitmentPhone gGangPhones[] =
 };
 
 int gGangPhoneGeneration = -1;
-constexpr int kGangTestGeneratorX = 218;
-constexpr int kGangTestGeneratorY = 71;
-constexpr int kGangTestGeneratorZ = 3;
+struct GangPowerGenerator
+{
+    const char* gangName;
+    const char* displayName;
+    const char* siteName;
 
-int gGangTestGeneratorGeneration = -1;
-bool gGangTestGeneratorCreated = false;
-bool gGangTestGeneratorDestroyed = false;
+    float x;
+    float y;
+    int z;
+
+    bool attempted = false;
+    bool created = false;
+    bool destroyed = false;
+};
+
+GangPowerGenerator gGangGenerators[] =
+{
+    // Zaibatsu power compound.
+    {"zaib", "Zaibatsu", "West",    209.43f, 56.44f, 3},
+    {"zaib", "Zaibatsu", "East",    219.45f, 56.47f, 3},
+    {"zaib", "Zaibatsu", "Central", 214.53f, 59.49f, 5},
+
+    // Yakuza power compound.
+    {"yaku", "Yakuza", "Northeast", 43.59f, 163.45f, 2},
+    {"yaku", "Yakuza", "Southwest", 35.70f, 168.49f, 2},
+    {"yaku", "Yakuza", "Northwest", 35.76f, 164.26f, 2},
+
+    // Loonies power compound.
+    {"loon", "Loonies", "West",    55.45f, 9.48f, 2},
+    {"loon", "Loonies", "Central", 59.50f, 5.54f, 2},
+    {"loon", "Loonies", "East",    63.43f, 9.47f, 2}
+};
+
+int gGangGeneratorGeneration = -1;
+
+constexpr int kGangGeneratorsPerFaction = 3;
+
+int GangGeneratorsRemaining(const char* gangName)
+{
+    if (gGangGeneratorGeneration !=
+        net::engine::GameGeneration())
+    {
+        return -1;
+    }
+
+    int created = 0;
+    int remaining = 0;
+
+    for (const GangPowerGenerator& generator : gGangGenerators)
+    {
+        if (memcmp(generator.gangName, gangName, 4) != 0)
+        {
+            continue;
+        }
+
+        if (generator.created)
+        {
+            ++created;
+
+            if (!generator.destroyed)
+            {
+                ++remaining;
+            }
+        }
+    }
+
+    if (created != kGangGeneratorsPerFaction)
+    {
+        return -1;
+    }
+
+    return remaining;
+}
 constexpr int kGangStreetLimit = 3;
 constexpr int kGangPhoneLimit = 4;
 constexpr int kGangFollowerLimit =
@@ -441,75 +507,116 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
                    z.mValue / 16384.0);
         }
     }
-        // Experimental Zaibatsu power generator.
-    if (GangWarfareEnabled() &&
-        gObject_5C &&
-        memcmp(gangName, "zaib", 4) == 0 &&
-        gGangTestGeneratorGeneration != GameGeneration())
+        // Initialize the faction power grid.
+if (gGangGeneratorGeneration != GameGeneration())
+{
+    gGangGeneratorGeneration = GameGeneration();
+
+    for (GangPowerGenerator& generator : gGangGenerators)
     {
-        gGangTestGeneratorGeneration = GameGeneration();
-        gGangTestGeneratorDestroyed = false;
+        generator.attempted = false;
+        generator.created = false;
+        generator.destroyed = false;
+    }
+}
 
-        const Fix16 x = Fix16(kGangTestGeneratorX) +
-                       Fix16(1) / Fix16(2);
-        const Fix16 y = Fix16(kGangTestGeneratorY) +
-                       Fix16(1) / Fix16(2);
-        const Fix16 z = Fix16(kGangTestGeneratorZ);
+if (GangWarfareEnabled() && gObject_5C)
+{
+    for (GangPowerGenerator& generator : gGangGenerators)
+    {
+        if (memcmp(generator.gangName, gangName, 4) != 0 ||
+            generator.attempted)
+        {
+            continue;
+        }
 
-        Object* generator = nullptr;
+        generator.attempted = true;
+
+        const Fix16 x(generator.x);
+        const Fix16 y(generator.y);
+        const Fix16 z(generator.z);
+
+        Object* object = nullptr;
 
         if (ObjectModelUsable(objects::power_generator_281))
         {
-            generator = gObject_5C->NewPhysicsObjUnlessBlocked(
+            object = gObject_5C->NewPhysicsObjUnlessBlocked(
                 objects::power_generator_281,
                 x, y, z, Ang16(0));
         }
 
-        gGangTestGeneratorCreated = generator != nullptr;
+        generator.created = object != nullptr;
 
-        printf("gang test generator: %s at (%.2f, %.2f, %.2f)\n",
-               generator ? "created" : "failed",
+        printf("gang power: %s %s generator %s at (%.2f, %.2f, %.2f)\n",
+               generator.displayName,
+               generator.siteName,
+               generator.created ? "created" : "FAILED",
                x.ToFloat(), y.ToFloat(), z.ToFloat());
     }
+}
 return true;
 }
-bool net::engine::DetectGangGeneratorDestruction(
+std::vector<std::string> net::engine::DetectGangGeneratorDestruction(
     const Snapshot& world)
 {
+    std::vector<std::string> notices;
+
     if (!GangWarfareEnabled() ||
-        gGangTestGeneratorGeneration != GameGeneration() ||
-        !gGangTestGeneratorCreated ||
-        gGangTestGeneratorDestroyed)
+        gGangGeneratorGeneration != GameGeneration())
     {
-        return false;
+        return notices;
     }
-
-    const s32 x = (Fix16(kGangTestGeneratorX) +
-                   Fix16(1) / Fix16(2)).mValue;
-
-    const s32 y = (Fix16(kGangTestGeneratorY) +
-                   Fix16(1) / Fix16(2)).mValue;
 
     const s32 tolerance = 8192; // Half a map block.
 
-    for (const EntityState& e : world.entities)
+    for (GangPowerGenerator& generator : gGangGenerators)
     {
-        if (e.type == kEntityObject &&
-            e.f[kObjModel] == objects::destroyed_powergen_282 &&
-            e.f[kObjX] >= x - tolerance &&
-            e.f[kObjX] <= x + tolerance &&
-            e.f[kObjY] >= y - tolerance &&
-            e.f[kObjY] <= y + tolerance)
+        if (!generator.created || generator.destroyed)
         {
-            gGangTestGeneratorDestroyed = true;
+            continue;
+        }
 
-            printf("gang: Zaibatsu power generator destroyed\n");
+        const s32 x = Fix16(generator.x).mValue;
+        const s32 y = Fix16(generator.y).mValue;
+        const s32 z = Fix16(generator.z).mValue;
 
-            return true;
+        for (const EntityState& e : world.entities)
+        {
+            if (e.type == kEntityObject &&
+                e.f[kObjModel] == objects::destroyed_powergen_282 &&
+                e.f[kObjX] >= x - tolerance &&
+                e.f[kObjX] <= x + tolerance &&
+                e.f[kObjY] >= y - tolerance &&
+                e.f[kObjY] <= y + tolerance &&
+                e.f[kObjZ] >= z - tolerance &&
+                e.f[kObjZ] <= z + tolerance)
+            {
+                generator.destroyed = true;
+
+                std::string message =
+                    std::string(generator.displayName) + " " +
+                    generator.siteName +
+                    " power generator destroyed!";
+
+                const int remaining =
+                    GangGeneratorsRemaining(generator.gangName);
+
+                if (remaining >= 0)
+                {
+                    message += " (" +
+                        std::to_string(remaining) +
+                        "/3 online)";
+                }
+
+                printf("gang power: %s\n", message.c_str());
+
+                notices.push_back(message);
+                break;
+            }
         }
     }
 
-    return false;
+    return notices;
 }
 void net::engine::ReportGangPhoneTouch(
     int slot, int pedId, int phoneId)
@@ -585,12 +692,9 @@ std::string net::engine::RecruitPlayerGangFromPhone(
     {
         return "Wrong neighbourhood, pal.";
     }
-    if (memcmp(station->gangName, "zaib", 4) == 0 &&
-    gGangTestGeneratorGeneration == GameGeneration() &&
-    gGangTestGeneratorCreated &&
-    gGangTestGeneratorDestroyed)
+    if (GangGeneratorsRemaining(station->gangName) == 0)
 {
-    return "Phone service offline. Your generator is destroyed!";
+    return "Phone service offline. All generators destroyed!";
 }
 
     if (ped->mPedGroup &&
@@ -680,6 +784,36 @@ std::string net::engine::RecruitPlayerGangFromPhone(
     return std::string(station->displayName) +
            " reinforcement dispatched. Paid $" +
            std::to_string(cost);
+}
+std::string net::engine::GangSurveyPosition(int slot)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
+    {
+        return "Position unavailable.";
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+    if (ped->isDead() ||
+        p->mWastedOrBusted ||
+        ped->mCar ||
+        InCarTransition(ped) ||
+        !ped->mGameObject)
+    {
+        return "Stand on foot to survey a position.";
+    }
+
+    Fix16 x, y, z;
+    p->get_pos(&x, &y, &z);
+
+    char position[128];
+
+    snprintf(position, sizeof(position),
+             "Position: X=%.2f Y=%.2f Z=%.2f",
+             x.ToFloat(), y.ToFloat(), z.ToFloat());
+
+    return position;
 }
 bool net::engine::GangPhoneNavigationTarget(
     int slot, int& x, int& y, int& z)

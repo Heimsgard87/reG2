@@ -1345,7 +1345,15 @@ if (choice->engineName &&
 Notice(slot, "New affiliation: " + requested);
 return;
     }
+if (mConfig.game.gangWarfare && text == "/pos")
+{
+    if (!engine::MapChangePending())
+    {
+        Notice(slot, engine::GangSurveyPosition(slot));
+    }
 
+    return;
+}
     if (mConfig.game.gangWarfare && text == "/recruit")
     {
         TryGangRecruitment(slot, true);
@@ -1767,12 +1775,15 @@ void net::Server::Frame()
     engine::Capture(world);
     world.tick = mTick;
     if (mConfig.game.gangWarfare &&
-    mStarted &&
-    !engine::MapChangePending() &&
-    engine::DetectGangGeneratorDestruction(world))
-{
-    Notice(-1, "Zaibatsu power generator destroyed!");
-}
+        mStarted &&
+        !engine::MapChangePending())
+    {
+        for (const std::string& notice :
+             engine::DetectGangGeneratorDestruction(world))
+        {
+            Notice(-1, notice);
+        }
+    }
     mProbe.Captured(mTick, world);
     CheckWorld(world);
     SetNextInputs(world);
