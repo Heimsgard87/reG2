@@ -46,6 +46,18 @@ GangRecruitmentPhone gGangPhones[] =
 };
 
 int gGangPhoneGeneration = -1;
+constexpr int kGangStreetLimit = 3;
+constexpr int kGangPhoneLimit = 4;
+constexpr int kGangFollowerLimit =
+    kGangStreetLimit + kGangPhoneLimit;
+
+struct GangPhoneRoster
+{
+    int leaderId = 0;
+    int followerIds[kGangPhoneLimit] = {};
+};
+
+GangPhoneRoster gGangPhoneRosters[MAX_PLAYERS] = {};
 
 struct GangPhoneTouch
 {
@@ -75,6 +87,67 @@ const GangRecruitmentPhone* FindGangPhone(int phoneId)
     return nullptr;
 }
 
+int CountGangPhoneFollowers(int slot, Ped* leader)
+{
+    GangPhoneRoster& roster = gGangPhoneRosters[slot];
+
+    if (roster.leaderId != leader->get_id())
+    {
+        roster = {};
+        roster.leaderId = leader->get_id();
+    }
+
+    int count = 0;
+    PedGroup* group = leader->mPedGroup;
+
+    for (int& id : roster.followerIds)
+    {
+        if (!id)
+        {
+            continue;
+        }
+
+        bool found = false;
+
+        if (group && group->mPedLeader == leader)
+        {
+            for (int i = 0; i < group->mCount34; ++i)
+            {
+                Ped* member = group->mPedList[i];
+
+                if (member && !member->isDead() &&
+                    member->get_id() == id)
+                {
+                    found = true;
+                    break;
+                }
+            }
+        }
+
+        if (found)
+        {
+            ++count;
+        }
+        else
+        {
+            id = 0;
+        }
+    }
+
+    return count;
+}
+
+void RecordGangPhoneFollower(int slot, Ped* recruit)
+{
+    for (int& id : gGangPhoneRosters[slot].followerIds)
+    {
+        if (!id)
+        {
+            id = recruit->get_id();
+            return;
+        }
+    }
+}
 void ForgetLooksOfLastGame()
 {
     if (gRemapGame != net::engine::GameGeneration())
@@ -279,10 +352,11 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
             station.objectId = -1;
         }
 
-        for (int i = 0; i < MAX_PLAYERS; ++i)
+                for (int i = 0; i < MAX_PLAYERS; ++i)
         {
             gGangPhoneTouched[i] = {};
             gGangPhonePrevious[i] = {};
+            gGangPhoneRosters[i] = {};
         }
     }
 
@@ -397,13 +471,22 @@ const char* net::engine::RecruitPlayerGangFromPhone(
         return nullptr;
     }
 
-    // Preserve the one-follower experimental limit.
     if (ped->mPedGroup &&
-        (ped->mPedGroup->mPedLeader != ped ||
-         ped->mPedGroup->mCount34 != 0))
-    {
-        return nullptr;
-    }
+    ped->mPedGroup->mPedLeader != ped)
+{
+    return nullptr;
+}
+
+const int phoneCount = CountGangPhoneFollowers(slot, ped);
+
+const int totalCount =
+    ped->mPedGroup ? ped->mPedGroup->mCount34 : 0;
+
+if (phoneCount >= kGangPhoneLimit ||
+    totalCount >= kGangFollowerLimit)
+{
+    return nullptr;
+}
 
     Ped* recruit = gPedManager->SpawnPedAt(
         Fix16(station->spawnX) + Fix16(1) / Fix16(2),
@@ -424,6 +507,7 @@ const char* net::engine::RecruitPlayerGangFromPhone(
 
     ped->mPedGroup->add_ped_to_end_of_list(recruit);
     recruit->SetupFollower(ped, weapon_type::smg);
+    RecordGangPhoneFollower(slot, recruit);
 
     printf("gang phone: %s slot %d recruited SMG follower %d\n",
            station->displayName,
@@ -459,7 +543,18 @@ bool net::engine::RecruitPlayerGang(int slot)
         return false;
     }
 
-    ped->RecruitNearbyPedsWithWeapon(3, Fix16(4), weapon_type::pistol);
+    if (ped->mPedGroup &&
+    ped->mPedGroup->mPedLeader != ped)
+{
+    return false;
+}
+
+const int phoneCount = CountGangPhoneFollowers(slot, ped);
+
+ped->RecruitNearbyPedsWithWeapon(
+    kGangStreetLimit + phoneCount,
+    Fix16(4),
+    weapon_type::pistol);
 
     return true;
 }
