@@ -881,13 +881,22 @@ std::vector<std::string> net::engine::RestoreGangGenerators()
 }
 namespace
 {
+constexpr int kGangTestMaxPassengers = 4;
+
+struct GangTestPassenger
+{
+    int id = 0;
+    bool exitOrdered = false;
+    bool deployed = false;
+};
+
 struct GangTestCarRecord
 {
     int generation = -1;
     int driverId = 0;
     u32 carId = 0;
-    int passengerId = 0;
-    bool passengerExitOrdered = false;
+
+    GangTestPassenger passengers[kGangTestMaxPassengers];
 };
 
 GangTestCarRecord gGangTestCarRecords[MAX_PLAYERS];
@@ -936,24 +945,64 @@ std::string net::engine::SpawnGangTestCar(int slot)
         return "Test vehicle already dispatched this game.";
     }
 
-    if (!PortRoomForPeds(2, false, "a gang vehicle crew"))
+    if (!PortRoomForPeds(1 + kGangTestMaxPassengers,
+                    false, "a gang vehicle crew"))
     {
         return "No room for additional gang members.";
     }
 
     if (!gCarManager_6C->CanAllocateCarOfKind(
-            car_kind::recycled_1))
+            car_kind::mission_car_8))
     {
         return "No vehicles available.";
     }
 
-    const int model = car_model_enum::MERC;
+    if (!gGtx_0x106C)
+{
+    return "Vehicle style unavailable.";
+}
 
-    if (!gGtx_0x106C ||
-        !gGtx_0x106C->does_car_exist((u8)model))
+const int candidates[] =
+{
+    car_model_enum::VAN,
+    car_model_enum::bank_van,
+    car_model_enum::TVVAN,
+    car_model_enum::SWATVAN
+};
+
+int model = -1;
+int bestCapacity = 0;
+
+for (int candidate : candidates)
+{
+    if (!gGtx_0x106C->does_car_exist((u8)candidate))
     {
-        return "Test vehicle model unavailable.";
+        continue;
     }
+
+    const int capacity =
+        gGtx_0x106C->get_car_info_5AA3B0(
+            (u8)candidate)->passengers;
+
+    printf("gang vehicle: model %d supports %d passengers\n",
+           candidate, capacity);
+
+    if (capacity > bestCapacity)
+    {
+        model = candidate;
+        bestCapacity = capacity;
+    }
+
+    if (capacity >= kGangTestMaxPassengers)
+    {
+        break;
+    }
+}
+
+if (model < 0)
+{
+    return "No suitable van available.";
+}
 
     // Locate the road network near the requesting player.
     u8 x = caller->get_cam_x().ToUInt8();
@@ -979,7 +1028,7 @@ std::string net::engine::SpawnGangTestCar(int slot)
         return "No clear route for reinforcements.";
     }
 
-    car->IncrementCarStats(car_kind::recycled_1);
+    car->IncrementCarStats(car_kind::mission_car_8);
 
     dispatched[slot] = true;
 
@@ -1026,34 +1075,42 @@ std::string net::engine::SpawnGangTestCar(int slot)
     driver->SetObjective(
         objectives_enum::patrol_in_car_43);
 
-    // Independent passenger.
-    int crewCount = 1;
+    // Independent passengers.
+int crewCount = 1;
 
-    if (car->GetMaxPassengers() > 0)
+const int capacity = car->GetMaxPassengers();
+
+for (int i = 0;
+     i < capacity && i < kGangTestMaxPassengers;
+     ++i)
+{
+    Ped* passenger = gPedManager->AllocatePed();
+
+    if (!passenger)
     {
-        Ped* passenger = gPedManager->AllocatePed();
-
-        if (passenger)
-        {
-            configureCrew(passenger);
-
-            passenger->set_occupation(
-                ped_ocupation_enum::armed_gang_member_19);
-
-            passenger->SetObjective(
-                objectives_enum::no_obj_0);
-
-            passenger->EnterCarAsPassenger(car);
-            gGangTestCarRecords[slot].passengerId =
-                (int)passenger->get_id();
-
-            printf("gang vehicle: passenger %d assigned to car %u\n",
-            (int)passenger->get_id(),
-            (unsigned)car->mCarId);
-
-            ++crewCount;
-        }
+        break;
     }
+
+    configureCrew(passenger);
+
+    passenger->set_occupation(
+        ped_ocupation_enum::armed_gang_member_19);
+
+    passenger->SetObjective(
+        objectives_enum::no_obj_0);
+
+    passenger->EnterCarAsPassenger(car);
+
+    gGangTestCarRecords[slot].passengers[i].id =
+        (int)passenger->get_id();
+
+    ++crewCount;
+
+    printf("gang vehicle: passenger %d assigned to car %u\n",
+           (int)passenger->get_id(),
+           (unsigned)car->mCarId);
+}
+
 
     car->AttachGangIcon(gang->mArrowColour);
 
@@ -1089,23 +1146,30 @@ std::string net::engine::SpawnGangTestCar(int slot)
     {
         return "No test vehicle dispatched.";
     }
-    Ped* passenger = record.passengerId
-    ? gPedManager->PedById(record.passengerId)
-    : nullptr;
+    for (const GangTestPassenger& seat : record.passengers)
+{
+    if (!seat.id)
+    {
+        continue;
+    }
+
+    Ped* passenger = gPedManager->PedById(seat.id);
 
     if (passenger)
     {
         printf("gang passenger: ID %d, dead=%d, car=%u\n",
-           record.passengerId,
-           (int)passenger->isDead(),
-           passenger->mCar
-               ? (unsigned)passenger->mCar->mCarId
-               : 0u);
+               seat.id,
+               (int)passenger->isDead(),
+               passenger->mCar
+                   ? (unsigned)passenger->mCar->mCarId
+                   : 0u);
     }
     else
     {
-        printf("gang passenger: no longer present\n");
+        printf("gang passenger: ID %d no longer present\n",
+               seat.id);
     }
+}
     Ped* driver = gPedManager->PedById(record.driverId);
 
     if (!driver)
@@ -1182,76 +1246,94 @@ void net::engine::MaintainGangTestCars()
 
     for (GangTestCarRecord& record : gGangTestCarRecords)
     {
-        if (record.generation != GameGeneration() ||
-            !record.passengerId)
+        if (record.generation != GameGeneration())
         {
             continue;
         }
 
-        Ped* passenger =
-            gPedManager->PedById(record.passengerId);
-
-        if (!passenger || passenger->isDead())
+        for (GangTestPassenger& seat : record.passengers)
         {
-            continue;
-        }
-
-        // Once safely outside, let normal gang AI take over.
-        if (record.passengerExitOrdered)
-        {
-            if (!passenger->mCar &&
-                passenger->mGameObject &&
-                !InCarTransition(passenger))
+            if (!seat.id || seat.deployed)
             {
-                if (passenger->get_objective() ==
-                    objectives_enum::leave_car_36)
-                {
-                    passenger->SetObjective(
-                        objectives_enum::no_obj_0);
-                }
-
-                record.passengerExitOrdered = false;
-
-                printf("gang vehicle: passenger %d deployed\n",
-                       record.passengerId);
+                continue;
             }
 
-            continue;
+            Ped* passenger =
+                gPedManager->PedById(seat.id);
+
+            if (!passenger || passenger->isDead())
+            {
+                seat.deployed = true;
+                continue;
+            }
+
+            // Wait for the previous exit to finish.
+            if (seat.exitOrdered)
+            {
+                if (!passenger->mCar &&
+                    passenger->mGameObject &&
+                    !InCarTransition(passenger))
+                {
+                    if (passenger->get_objective() ==
+                        objectives_enum::leave_car_36)
+                    {
+                        passenger->SetObjective(
+                            objectives_enum::no_obj_0);
+                    }
+
+                    seat.deployed = true;
+
+                    printf("gang vehicle: passenger %d deployed\n",
+                           seat.id);
+
+                    continue;
+                }
+
+                break;
+            }
+
+            Car* car = passenger->mCar;
+
+            if (!car ||
+                (u32)car->mCarId != record.carId)
+            {
+                seat.deployed = true;
+                continue;
+            }
+
+            if (car->IsDespawning() ||
+                InCarTransition(passenger))
+            {
+                break;
+            }
+
+            Ped* driver =
+                gPedManager->PedById(record.driverId);
+
+            // Remain aboard while the driver is driving.
+            if (driver &&
+                !driver->isDead() &&
+                driver->mCar == car &&
+                car->mDriver == driver)
+            {
+                break;
+            }
+
+            if (car->GetVelocity() != Fix16(0))
+            {
+                break;
+            }
+
+            StartLeaving(passenger);
+
+            seat.exitOrdered = true;
+
+            printf("gang vehicle: passenger %d ordered to disembark\n",
+                   seat.id);
+
+            // One passenger at a time.
+            break;
         }
-
-        Car* car = passenger->mCar;
-
-        if (!car ||
-            (u32)car->mCarId != record.carId ||
-            car->IsDespawning() ||
-            InCarTransition(passenger))
-        {
-            continue;
-        }
-
-        Ped* driver = gPedManager->PedById(record.driverId);
-
-        // Stay aboard while the original driver is driving.
-        if (driver &&
-            !driver->isDead() &&
-            driver->mCar == car &&
-            car->mDriver == driver)
-        {
-            continue;
-        }
-
-        // Wait until the vehicle has stopped.
-        if (car->GetVelocity() != Fix16(0))
-        {
-            continue;
-        }
-
-        StartLeaving(passenger);
-
-        record.passengerExitOrdered = true;
-
-        printf("gang vehicle: passenger %d ordered to disembark\n",
-               record.passengerId);
     }
 }
 void net::engine::ReportGangPhoneTouch(
