@@ -77,6 +77,8 @@ to access available gang services.
 
 A matching client build from this experimental branch is recommended.
 
+##
+
 > [!WARNING]
 > **reG2 is a beta.** Expect bugs, and please report them. Multiplayer is new and still rough around the edges.
 
