@@ -1394,15 +1394,24 @@ return;
     }
     
     if (mConfig.game.gangWarfare &&
-    (text == "/phone" || text == "/phone recruit"))
+    (text == "/phone" ||
+     text == "/phone recruit" ||
+     text == "/phone van"))
 {
     if (!engine::MapChangePending() &&
         engine::CurrentRound().phase == kPhasePlaying)
     {
-        const engine::GangPhoneAction action =
-            text == "/phone recruit"
-                ? engine::GangPhoneAction::Recruit
-                : engine::GangPhoneAction::Show;
+        engine::GangPhoneAction action =
+            engine::GangPhoneAction::Show;
+
+        if (text == "/phone recruit")
+        {
+            action = engine::GangPhoneAction::Recruit;
+        }
+        else if (text == "/phone van")
+        {
+            action = engine::GangPhoneAction::DispatchVan;
+        }
 
         bool available = false;
 

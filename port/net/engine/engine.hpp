@@ -38,7 +38,8 @@ void ForgetGangWeaponBlast(Object* blast);
 void TagGangWeaponBlast(Object* blast, int pedId);
 bool ProtectGangGenerator(Object* target, Object* blast);
 std::string GangSurveyPosition(int slot);
-std::string SpawnGangTestCar(int slot);
+std::string SpawnGangTestCar(
+    int slot, int* spawnedCrew = nullptr);
 enum class GangCarAction
 {
     Locate,
@@ -64,8 +65,11 @@ int ConsumeGangPhoneTouch(int slot);
 enum class GangPhoneAction
 {
     Show,
-    Recruit
+    Recruit,
+    DispatchVan
 };
+
+constexpr int kGangPhoneVanCost = 1000;
 
 std::string UseGangPhone(
     int slot, GangPhoneAction action,

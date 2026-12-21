@@ -1864,10 +1864,14 @@ bool net::Client::GangPhoneKeys(
         if (!repeated)
         {
             if (key == kUp || key == kDown)
-            {
-                mGangPhoneCursor =
-                    (mGangPhoneCursor + 1) % 2;
-            }
+{
+    constexpr int kChoices = 3;
+
+    mGangPhoneCursor =
+        (mGangPhoneCursor +
+         (key == kUp ? kChoices - 1 : 1))
+        % kChoices;
+}
             else if (key == kEscape)
             {
                 mGangPhoneOpen = false;
@@ -1875,9 +1879,13 @@ bool net::Client::GangPhoneKeys(
             else
 {
     if (mGangPhoneCursor == 0)
-    {
-        SendCommand("/phone recruit");
-    }
+{
+    SendCommand("/phone recruit");
+}
+else if (mGangPhoneCursor == 1)
+{
+    SendCommand("/phone van");
+}
 
     mGangPhoneSuppressEnterExit = true;
     mGangPhoneOpen = false;
@@ -2326,10 +2334,12 @@ if (choosingFaction)
 if (!choosingFaction && GangPhoneMenuActive())
 {
     const std::vector<engine::FactionMenuRow> services =
-    {
-        {"Recruit henchmen", 0, gangIcon, "$500 EACH"},
-        {"Cancel", 0, -1, ""}
-    };
+{
+    {"Recruit henchmen", 0, gangIcon, "$500 EACH"},
+    {"Dispatch van", 0, -1,
+        "$" + std::to_string(engine::kGangPhoneVanCost)},
+    {"Cancel", 0, -1, ""}
+};
 
     engine::SetFactionMenu(
         services,

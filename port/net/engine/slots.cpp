@@ -922,8 +922,13 @@ struct GangTestCarSelection
 
 GangTestCarSelection gGangTestCarSelections[MAX_PLAYERS];
 }
-std::string net::engine::SpawnGangTestCar(int slot)
+std::string net::engine::SpawnGangTestCar(
+    int slot, int* spawnedCrew)
 {
+    if (spawnedCrew)
+    {
+        *spawnedCrew = 0;
+    }
     if (!GangWarfareEnabled() ||
         slot < 0 || slot >= MAX_PLAYERS ||
         !SlotInGame(slot))
@@ -1175,6 +1180,10 @@ for (int i = 0;
            car->mCarSprite->mXy.y.ToFloat(),
            car->mCarSprite->mZpos.ToFloat());
 
+           if (spawnedCrew)
+    {
+        *spawnedCrew = crewCount;
+    }
     return "Gang vehicle dispatched. Crew: " +
            std::to_string(crewCount);
 }
@@ -1611,6 +1620,38 @@ std::string net::engine::UseGangPhone(
         return RecruitPlayerGangFromPhone(
             slot, station->objectId);
     }
+    if (action == GangPhoneAction::DispatchVan)
+{
+    if (player->GetScore() < kGangPhoneVanCost)
+    {
+        return "You need $1000 to dispatch a van.";
+    }
+
+    int crewCount = 0;
+
+    const std::string result =
+        SpawnGangTestCar(slot, &crewCount);
+
+    if (crewCount <= 0)
+    {
+        return result;
+    }
+
+    const int cost =
+        kGangPhoneVanCost * crewCount /
+        (1 + kGangTestMaxPassengers);
+
+    player->mScores.SetMoney(
+        player->GetScore() - cost);
+
+    printf("gang phone: %s slot %d dispatched van, "
+           "crew %d, paid $%d\n",
+           station->displayName,
+           slot, crewCount, cost);
+
+    return result + ". Paid $" +
+           std::to_string(cost);
+}
 
     return std::string(station->displayName) +
            " services: /phone recruit ($" +
