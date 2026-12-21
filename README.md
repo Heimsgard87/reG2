@@ -5,37 +5,40 @@
   </picture>
 </p>
 
-reG2 — Gang Warfare
-An experimental multiplayer game mode built upon reG2, transforming the city into a faction-based sandbox with destructible infrastructure, gang recruitment, autonomous vehicle patrols and an evolving economy.
+# reG2 — Gang Warfare
 
-Gang Warfare is designed to expand multiplayer beyond traditional deathmatch while retaining the unpredictable behaviour of the original game's AI.
+An experimental multiplayer game mode built upon reG2, transforming
+the city into a faction-based sandbox with destructible infrastructure,
+gang recruitment, autonomous vehicle patrols and an evolving economy.
 
-Explore Gang Warfare — Features, Gameplay and Development Roadmap
+Gang Warfare expands multiplayer beyond traditional deathmatch while
+preserving the unpredictable behaviour of the game's native AI.
 
-This experimental branch builds upon the original reG2 project. The original project documentation follows below.
+## Current Features
 
-Our dedicated Gang Warfare document
-I'd organize it into:
-- Overview — What we're trying to accomplish.
-- Screenshots — Generators, HUD and the gang services menu.
-- Implemented features — Everything currently functional.
-- Getting started — Server configuration and launch commands.
-- Gameplay mechanics — Factions, infrastructure, recruitment and reinforcements.
-- Development roadmap — Missions, economy, persistence and future ideas.
-- Known limitations — Being transparent about experimental behaviour.
-- Credits — Acknowledging the original project and its contributors.
-I'd also emphasize our development philosophy:
-Expand the possibilities of multiplayer by reusing native engine systems wherever practical, while preserving the freedom and unpredictable chaos of sandbox gameplay.
-# reG2
+- Three playable factions: Zaibatsu, Yakuza and Loonies.
+- Destructible and regenerating power generators.
+- Real-time faction power indicators.
+- Friendly-fire protection for faction infrastructure.
+- Interactive gang services through faction telephones.
+- Recruit armed henchmen.
+- Dispatch independent patrol cars and reinforcement vehicles.
+- Autonomous NPC pursuit and combat.
+- Optional police presence.
 
-**reG2 is the definitive edition of GTA2 (Grand Theft Auto 2)**: the original 1999 game, rebuilt from its
-decompiled source, running natively on Windows, Linux, macOS, Android, the Nintendo 3DS and
-[in your browser](https://reg2-project.github.io/reG2/).
+## Development
 
-It plays like the original: the game logic is the same code, at its original 30 steps per second. Around
-it, reG2 polishes everything you touch: smooth frames at your screen's refresh rate, widescreen up to 32:9, a real options menu,
-full gamepad support, saves that don't punish you, modern online multiplayer, and extras like new lighting, day and night, twin stick
-controls and more, each one optional and tuned to feel like it was always part of the game.
+Gang Warfare is currently in active experimental development.
+Future plans include repeatable missions, expanded economic systems,
+persistent gameplay and additional faction services.
+
+The goal is to reuse native engine systems wherever practical,
+preserving the freedom and unpredictable chaos of sandbox gameplay.
+
+This project builds upon the excellent work of the reG2 developers
+and contributors. The original project documentation follows below.
+
+---
 
 > [!WARNING]
 > **reG2 is a beta.** Expect bugs, and please report them. Multiplayer is new and still rough around the edges.
