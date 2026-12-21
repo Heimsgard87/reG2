@@ -61,6 +61,13 @@ void SetGangFragHook(GangFragHook hook, void* user);
 void ReportGangFrag(int killer, int victim);
 void ReportGangPhoneTouch(int slot, int pedId, int phoneId);
 int ConsumeGangPhoneTouch(int slot);
+enum class GangPhoneAction
+{
+    Show,
+    Recruit
+};
+
+std::string UseGangPhone(int slot, GangPhoneAction action);
 int GangPowerForSlot(int slot);
 int PlayerGangPower(const EntityState& e);
 std::string RecruitPlayerGangFromPhone(int slot, int phoneId);

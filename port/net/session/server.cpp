@@ -1392,6 +1392,28 @@ return;
 
         return;
     }
+    if (mConfig.game.gangWarfare &&
+    (text == "/phone" || text == "/phone recruit"))
+{
+    if (!engine::MapChangePending() &&
+        engine::CurrentRound().phase == kPhasePlaying)
+    {
+        const engine::GangPhoneAction action =
+            text == "/phone recruit"
+                ? engine::GangPhoneAction::Recruit
+                : engine::GangPhoneAction::Show;
+
+        const std::string message =
+            engine::UseGangPhone(slot, action);
+
+        if (!message.empty())
+        {
+            Notice(slot, message);
+        }
+    }
+
+    return;
+}
     if (mConfig.game.gangWarfare && text == "/recruit")
     {
         TryGangRecruitment(slot, true);
@@ -1770,7 +1792,8 @@ if (phoneId >= 0 &&
     s.used)
 {
     const std::string message =
-    engine::RecruitPlayerGangFromPhone((int)i, phoneId);
+        engine::UseGangPhone(
+            (int)i, engine::GangPhoneAction::Show);
 
 if (!message.empty())
 {

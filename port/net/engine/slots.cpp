@@ -1531,6 +1531,83 @@ int net::engine::ConsumeGangPhoneTouch(int slot)
     return touch.phoneId;
 }
 
+std::string net::engine::UseGangPhone(
+    int slot, GangPhoneAction action)
+{
+    if (!GangWarfareEnabled() ||
+        slot < 0 || slot >= MAX_PLAYERS ||
+        !SlotInGame(slot) ||
+        gGangPhoneGeneration != GameGeneration())
+    {
+        return "Phone service unavailable.";
+    }
+
+    Player* player = GetPlayer(slot);
+    Ped* ped = player ? player->mPlayerPed : nullptr;
+
+    if (!ped ||
+        ped->isDead() ||
+        player->mWastedOrBusted ||
+        InCarTransition(ped) ||
+        ped->mCar ||
+        !ped->mGameObject)
+    {
+        return "You must be alive and on foot.";
+    }
+
+    const GangRecruitmentPhone* station = nullptr;
+
+    for (const GangRecruitmentPhone& phone : gGangPhones)
+    {
+        if (phone.objectId < 0 || phone.spawnZ < 0)
+        {
+            continue;
+        }
+
+        const float dx = ped->get_cam_x().ToFloat()
+                         - (phone.x + 0.5f);
+
+        const float dy = ped->get_cam_y().ToFloat()
+                         - (phone.y + 0.5f);
+
+        const float dz = ped->get_cam_z().ToFloat()
+                         - phone.z;
+
+        if (dx * dx + dy * dy <= 2.25f &&
+            dz >= -0.75f && dz <= 0.75f)
+        {
+            station = &phone;
+            break;
+        }
+    }
+
+    if (!station)
+    {
+        return "Stand beside a gang phone.";
+    }
+
+    if (!ped->mpGang ||
+        memcmp(ped->mpGang->mName, station->gangName, 4) != 0)
+    {
+        return "Wrong neighbourhood, pal.";
+    }
+
+    if (GangGeneratorsRemaining(station->gangName) <= 0)
+    {
+        return "Phone service offline.";
+    }
+
+    if (action == GangPhoneAction::Recruit)
+    {
+        return RecruitPlayerGangFromPhone(
+            slot, station->objectId);
+    }
+
+    return std::string(station->displayName) +
+           " services: /phone recruit ($" +
+           std::to_string(kGangPhoneRecruitCost) +
+           " each, up to 2).";
+}
 std::string net::engine::RecruitPlayerGangFromPhone(
     int slot, int phoneId)
 {
