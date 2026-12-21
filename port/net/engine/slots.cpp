@@ -899,7 +899,28 @@ struct GangTestCarRecord
     GangTestPassenger passengers[kGangTestMaxPassengers];
 };
 
-GangTestCarRecord gGangTestCarRecords[MAX_PLAYERS];
+constexpr int kGangTestFactionCount = 3;
+constexpr int kGangTestCarsPerFaction = 2;
+
+constexpr int kGangTestFleetSize =
+    kGangTestFactionCount * kGangTestCarsPerFaction;
+
+const char* const kGangTestFactions[kGangTestFactionCount] =
+{
+    "zaib",
+    "loon",
+    "yaku"
+};
+
+GangTestCarRecord gGangTestCarRecords[kGangTestFleetSize];
+
+struct GangTestCarSelection
+{
+    int generation = -1;
+    int index = -1;
+};
+
+GangTestCarSelection gGangTestCarSelections[MAX_PLAYERS];
 }
 std::string net::engine::SpawnGangTestCar(int slot)
 {
@@ -926,24 +947,47 @@ std::string net::engine::SpawnGangTestCar(int slot)
         return "Join a gang before requesting reinforcements.";
     }
 
-    // Temporary experimental dispatch limit.
-    static int generation = -1;
-    static bool dispatched[MAX_PLAYERS] = {};
+        // Experimental faction fleet allocation.
+    int factionIndex = -1;
 
-    if (generation != GameGeneration())
+    for (int i = 0; i < kGangTestFactionCount; ++i)
     {
-        generation = GameGeneration();
-
-        for (bool& used : dispatched)
+        if (memcmp(gang->mName, kGangTestFactions[i], 4) == 0)
         {
-            used = false;
+            factionIndex = i;
+            break;
         }
     }
 
-    if (dispatched[slot])
+    if (factionIndex < 0)
     {
-        return "Test vehicle already dispatched this game.";
+        return "This faction has no vehicle service.";
     }
+
+    const int firstRecord =
+        factionIndex * kGangTestCarsPerFaction;
+
+    int recordIndex = -1;
+
+    for (int i = 0; i < kGangTestCarsPerFaction; ++i)
+    {
+        const int index = firstRecord + i;
+
+        if (gGangTestCarRecords[index].generation !=
+            GameGeneration())
+        {
+            recordIndex = index;
+            break;
+        }
+    }
+
+    if (recordIndex < 0)
+    {
+        return "Your faction has dispatched all test vehicles.";
+    }
+
+    GangTestCarRecord& record =
+        gGangTestCarRecords[recordIndex];
 
     if (!PortRoomForPeds(1 + kGangTestMaxPassengers,
                     false, "a gang vehicle crew"))
@@ -1030,7 +1074,15 @@ if (model < 0)
 
     car->IncrementCarStats(car_kind::mission_car_8);
 
-    dispatched[slot] = true;
+    record = GangTestCarRecord{};
+    record.generation = GameGeneration();
+    record.carId = (u32)car->mCarId;
+
+    gGangTestCarSelections[slot] =
+    {
+        GameGeneration(),
+        recordIndex
+    };
 
     // Common faction configuration for independent crew.
     auto configureCrew = [gang](Ped* ped)
@@ -1065,12 +1117,8 @@ if (model < 0)
     driver->set_occupation(
         ped_ocupation_enum::gang_driver_42);
 
-    driver->SpawnPedInCar(car);
-    gGangTestCarRecords[slot] = {
-    GameGeneration(),
-    (int)driver->get_id(),
-    (u32)car->mCarId
-};
+        driver->SpawnPedInCar(car);
+        record.driverId = (int)driver->get_id();
 
     driver->SetObjective(
         objectives_enum::patrol_in_car_43);
@@ -1101,7 +1149,7 @@ for (int i = 0;
 
     passenger->EnterCarAsPassenger(car);
 
-    gGangTestCarRecords[slot].passengers[i].id =
+        record.passengers[i].id =
         (int)passenger->get_id();
 
     ++crewCount;
@@ -1139,8 +1187,73 @@ for (int i = 0;
         return "Invalid player slot.";
     }
 
+        // Report the entire experimental fleet.
+    if (action == GangCarAction::Locate)
+    {
+        for (int i = 0; i < kGangTestFleetSize; ++i)
+        {
+            const GangTestCarRecord& unit =
+                gGangTestCarRecords[i];
+
+            if (unit.generation != GameGeneration())
+            {
+                continue;
+            }
+
+            int alive = 0;
+            int aboard = 0;
+
+            auto countCrew = [&](int id)
+            {
+                if (!id)
+                {
+                    return;
+                }
+
+                Ped* member = gPedManager->PedById(id);
+
+                if (member && !member->isDead())
+                {
+                    ++alive;
+
+                    if (member->mCar &&
+                        (u32)member->mCar->mCarId == unit.carId)
+                    {
+                        ++aboard;
+                    }
+                }
+            };
+
+            countCrew(unit.driverId);
+
+            for (const GangTestPassenger& seat : unit.passengers)
+            {
+                countCrew(seat.id);
+            }
+
+            printf("gang fleet: %.4s unit %d, car %u, "
+                   "crew alive=%d, aboard=%d\n",
+                   kGangTestFactions[i / kGangTestCarsPerFaction],
+                   (i % kGangTestCarsPerFaction) + 1,
+                   (unsigned)unit.carId,
+                   alive,
+                   aboard);
+        }
+    }
+
+    // Individual tracking and control use the last dispatch.
+    const GangTestCarSelection& selection =
+        gGangTestCarSelections[slot];
+
+    if (selection.generation != GameGeneration() ||
+        selection.index < 0 ||
+        selection.index >= kGangTestFleetSize)
+    {
+        return "No test vehicle dispatched.";
+    }
+
     const GangTestCarRecord& record =
-        gGangTestCarRecords[slot];
+        gGangTestCarRecords[selection.index];
 
     if (record.generation != GameGeneration())
     {
