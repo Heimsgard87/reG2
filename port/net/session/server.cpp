@@ -1345,15 +1345,53 @@ if (choice->engineName &&
 Notice(slot, "New affiliation: " + requested);
 return;
     }
-if (mConfig.game.gangWarfare && text == "/pos")
-{
-    if (!engine::MapChangePending())
+    if (mConfig.game.gangWarfare && text == "/pos")
     {
-        Notice(slot, engine::GangSurveyPosition(slot));
+        if (!engine::MapChangePending())
+        {
+            Notice(slot, engine::GangSurveyPosition(slot));
+        }
+
+        return;
     }
 
-    return;
-}
+    // Dispatch an independent gang patrol vehicle.
+    if (mConfig.game.gangWarfare && text == "/gangcar")
+    {
+        if (!engine::MapChangePending())
+        {
+            Notice(slot, engine::SpawnGangTestCar(slot));
+        }
+
+        return;
+    }
+
+    // Experimental vehicle tracking and patrol controls.
+    if (mConfig.game.gangWarfare &&
+        (text == "/gangcars" ||
+         text == "/gangcarpark" ||
+         text == "/gangcarresume"))
+    {
+        if (!engine::MapChangePending())
+        {
+            engine::GangCarAction action =
+                engine::GangCarAction::Locate;
+
+            if (text == "/gangcarpark")
+            {
+                action = engine::GangCarAction::Park;
+            }
+            else if (text == "/gangcarresume")
+            {
+                action = engine::GangCarAction::Resume;
+            }
+
+            Notice(slot,
+                engine::GangTestCarStatus(slot, action));
+        }
+
+        return;
+    }
     if (mConfig.game.gangWarfare && text == "/recruit")
     {
         TryGangRecruitment(slot, true);
@@ -1781,6 +1819,12 @@ void net::Server::Frame()
     }
 }
 
+if (mConfig.game.gangWarfare &&
+    mStarted &&
+    !engine::MapChangePending())
+{
+    engine::MaintainGangTestCars();
+}
 RunGangRecruitment();
 Snapshot world;
 engine::Capture(world);

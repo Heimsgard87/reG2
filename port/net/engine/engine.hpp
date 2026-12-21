@@ -38,6 +38,19 @@ void ForgetGangWeaponBlast(Object* blast);
 void TagGangWeaponBlast(Object* blast, int pedId);
 bool ProtectGangGenerator(Object* target, Object* blast);
 std::string GangSurveyPosition(int slot);
+std::string SpawnGangTestCar(int slot);
+enum class GangCarAction
+{
+    Locate,
+    Park,
+    Resume
+};
+
+std::string GangTestCarStatus(
+    int slot,
+    GangCarAction action = GangCarAction::Locate);
+
+void MaintainGangTestCars();    
 std::vector<std::string> DetectGangGeneratorDestruction(
     const Snapshot& world);
     std::vector<std::string> RestoreGangGenerators();

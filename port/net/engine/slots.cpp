@@ -24,6 +24,9 @@
 #include "Source/Fix16_Rect.hpp"
 #include <unordered_map>
 #include "Source/ObjectPool.hpp"
+#include "Source/PathFinder.hpp"
+#include "Source/gtx_0x106C.hpp"
+#include "Source/ped_class.hpp"
 
 namespace
 {
@@ -875,6 +878,381 @@ std::vector<std::string> net::engine::RestoreGangGenerators()
     }
 
     return notices;
+}
+namespace
+{
+struct GangTestCarRecord
+{
+    int generation = -1;
+    int driverId = 0;
+    u32 carId = 0;
+    int passengerId = 0;
+    bool passengerExitOrdered = false;
+};
+
+GangTestCarRecord gGangTestCarRecords[MAX_PLAYERS];
+}
+std::string net::engine::SpawnGangTestCar(int slot)
+{
+    if (!GangWarfareEnabled() ||
+        slot < 0 || slot >= MAX_PLAYERS ||
+        !SlotInGame(slot))
+    {
+        return "Vehicle reinforcements unavailable.";
+    }
+
+    Player* player = GetPlayer(slot);
+    Ped* caller = player->mPlayerPed;
+
+    if (!caller || caller->isDead() ||
+        player->mWastedOrBusted)
+    {
+        return "You cannot request reinforcements right now.";
+    }
+
+    Gang* gang = caller->mpGang;
+
+    if (!gang || !gang->mUsed)
+    {
+        return "Join a gang before requesting reinforcements.";
+    }
+
+    // Temporary experimental dispatch limit.
+    static int generation = -1;
+    static bool dispatched[MAX_PLAYERS] = {};
+
+    if (generation != GameGeneration())
+    {
+        generation = GameGeneration();
+
+        for (bool& used : dispatched)
+        {
+            used = false;
+        }
+    }
+
+    if (dispatched[slot])
+    {
+        return "Test vehicle already dispatched this game.";
+    }
+
+    if (!PortRoomForPeds(2, false, "a gang vehicle crew"))
+    {
+        return "No room for additional gang members.";
+    }
+
+    if (!gCarManager_6C->CanAllocateCarOfKind(
+            car_kind::recycled_1))
+    {
+        return "No vehicles available.";
+    }
+
+    const int model = car_model_enum::MERC;
+
+    if (!gGtx_0x106C ||
+        !gGtx_0x106C->does_car_exist((u8)model))
+    {
+        return "Test vehicle model unavailable.";
+    }
+
+    // Locate the road network near the requesting player.
+    u8 x = caller->get_cam_x().ToUInt8();
+    u8 y = caller->get_cam_y().ToUInt8();
+    u8 z = caller->get_cam_z().ToUInt8();
+
+    if (!gPathFinder->FindNearbyTileMatchingSlopeType(
+            ROAD, &x, &y, &z, true) || z == 0)
+    {
+        return "No suitable road nearby.";
+    }
+
+    if (!gMap_0x370->GetBlock(x, y, z - 1))
+    {
+        return "No valid road block nearby.";
+    }
+
+    Car* car = gCarManager_6C->SpawnCarAtRoadDirection(
+        model, x, y, z);
+
+    if (!car)
+    {
+        return "No clear route for reinforcements.";
+    }
+
+    car->IncrementCarStats(car_kind::recycled_1);
+
+    dispatched[slot] = true;
+
+    // Common faction configuration for independent crew.
+    auto configureCrew = [gang](Ped* ped)
+    {
+        ped->SetPedType(ped_type::special_ped_4);
+        ped->SetPedClass(ped_class::gang_member_1);
+
+        ped->mpGang = gang;
+        ped->set_remap(gang->mRemap);
+        ped->mGraphicType = ped_graphic_type::character_1;
+
+        ped->set_health(100);
+        ped->ForceWeapon(weapon_type::smg);
+
+        ped->mThreatSearch =
+            threat_search_enum::line_of_sight_1;
+
+        ped->mThreatReaction =
+            threat_reaction_enum::react_as_normal_2;
+    };
+
+    // Independent driver.
+    Ped* driver = gPedManager->AllocatePed();
+
+    if (!driver)
+    {
+        return "Unable to allocate gang driver.";
+    }
+
+    configureCrew(driver);
+
+    driver->set_occupation(
+        ped_ocupation_enum::gang_driver_42);
+
+    driver->SpawnPedInCar(car);
+    gGangTestCarRecords[slot] = {
+    GameGeneration(),
+    (int)driver->get_id(),
+    (u32)car->mCarId
+};
+
+    driver->SetObjective(
+        objectives_enum::patrol_in_car_43);
+
+    // Independent passenger.
+    int crewCount = 1;
+
+    if (car->GetMaxPassengers() > 0)
+    {
+        Ped* passenger = gPedManager->AllocatePed();
+
+        if (passenger)
+        {
+            configureCrew(passenger);
+
+            passenger->set_occupation(
+                ped_ocupation_enum::armed_gang_member_19);
+
+            passenger->SetObjective(
+                objectives_enum::no_obj_0);
+
+            passenger->EnterCarAsPassenger(car);
+            gGangTestCarRecords[slot].passengerId =
+                (int)passenger->get_id();
+
+            printf("gang vehicle: passenger %d assigned to car %u\n",
+            (int)passenger->get_id(),
+            (unsigned)car->mCarId);
+
+            ++crewCount;
+        }
+    }
+
+    car->AttachGangIcon(gang->mArrowColour);
+
+    if (gang->mGangCarRemap > -1)
+    {
+        car->SetCarRemap(gang->mGangCarRemap);
+    }
+
+    printf("gang vehicle: %.4s dispatched with %d crew "
+           "at (%.2f, %.2f, %.2f)\n",
+           gang->mName,
+           crewCount,
+           car->mCarSprite->mXy.x.ToFloat(),
+           car->mCarSprite->mXy.y.ToFloat(),
+           car->mCarSprite->mZpos.ToFloat());
+
+    return "Gang vehicle dispatched. Crew: " +
+           std::to_string(crewCount);
+}
+    std::string net::engine::GangTestCarStatus(
+        int slot, GangCarAction action)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS ||
+        !SlotInGame(slot))
+    {
+        return "Invalid player slot.";
+    }
+
+    const GangTestCarRecord& record =
+        gGangTestCarRecords[slot];
+
+    if (record.generation != GameGeneration())
+    {
+        return "No test vehicle dispatched.";
+    }
+    Ped* passenger = record.passengerId
+    ? gPedManager->PedById(record.passengerId)
+    : nullptr;
+
+    if (passenger)
+    {
+        printf("gang passenger: ID %d, dead=%d, car=%u\n",
+           record.passengerId,
+           (int)passenger->isDead(),
+           passenger->mCar
+               ? (unsigned)passenger->mCar->mCarId
+               : 0u);
+    }
+    else
+    {
+        printf("gang passenger: no longer present\n");
+    }
+    Ped* driver = gPedManager->PedById(record.driverId);
+
+    if (!driver)
+    {
+        return "Gang driver no longer exists.";
+    }
+
+    if (driver->isDead())
+    {
+        return "Gang driver is dead.";
+    }
+
+    if (!driver->mCar)
+    {
+        return "Gang driver is on foot.";
+    }
+
+    Car* car = driver->mCar;
+
+    if ((u32)car->mCarId != record.carId ||
+        car->mDriver != driver)
+    {
+        return "Gang driver has left the original vehicle.";
+    }
+
+    if (!car->mCarSprite)
+    {
+        return "Gang vehicle has no active sprite.";
+    }
+
+    if (action == GangCarAction::Park)
+{
+    driver->SetObjective(
+        objectives_enum::wait_in_car_27);
+
+    printf("gang vehicle: patrol paused\n");
+}
+else if (action == GangCarAction::Resume)
+{
+    driver->SetObjective(
+        objectives_enum::patrol_in_car_43);
+
+    car->ClearAIHalted();
+
+    printf("gang vehicle: patrol resumed\n");
+}
+    const float x = car->mCarSprite->mXy.x.ToFloat();
+    const float y = car->mCarSprite->mXy.y.ToFloat();
+    const float z = car->mCarSprite->mZpos.ToFloat();
+
+    Ped* caller = GetPlayer(slot)->mPlayerPed;
+
+    const float dx = x - caller->get_cam_x().ToFloat();
+    const float dy = y - caller->get_cam_y().ToFloat();
+
+    char message[180];
+
+    snprintf(message, sizeof(message),
+             "Car %u at (%.2f, %.2f, %.2f). "
+             "Offset from you: (%+.1f, %+.1f)",
+             (unsigned)record.carId,
+             x, y, z, dx, dy);
+
+    printf("gang vehicle tracking: %s\n", message);
+
+    return message;
+}
+void net::engine::MaintainGangTestCars()
+{
+    if (!GangWarfareEnabled() || !gPedManager)
+    {
+        return;
+    }
+
+    for (GangTestCarRecord& record : gGangTestCarRecords)
+    {
+        if (record.generation != GameGeneration() ||
+            !record.passengerId)
+        {
+            continue;
+        }
+
+        Ped* passenger =
+            gPedManager->PedById(record.passengerId);
+
+        if (!passenger || passenger->isDead())
+        {
+            continue;
+        }
+
+        // Once safely outside, let normal gang AI take over.
+        if (record.passengerExitOrdered)
+        {
+            if (!passenger->mCar &&
+                passenger->mGameObject &&
+                !InCarTransition(passenger))
+            {
+                if (passenger->get_objective() ==
+                    objectives_enum::leave_car_36)
+                {
+                    passenger->SetObjective(
+                        objectives_enum::no_obj_0);
+                }
+
+                record.passengerExitOrdered = false;
+
+                printf("gang vehicle: passenger %d deployed\n",
+                       record.passengerId);
+            }
+
+            continue;
+        }
+
+        Car* car = passenger->mCar;
+
+        if (!car ||
+            (u32)car->mCarId != record.carId ||
+            car->IsDespawning() ||
+            InCarTransition(passenger))
+        {
+            continue;
+        }
+
+        Ped* driver = gPedManager->PedById(record.driverId);
+
+        // Stay aboard while the original driver is driving.
+        if (driver &&
+            !driver->isDead() &&
+            driver->mCar == car &&
+            car->mDriver == driver)
+        {
+            continue;
+        }
+
+        // Wait until the vehicle has stopped.
+        if (car->GetVelocity() != Fix16(0))
+        {
+            continue;
+        }
+
+        StartLeaving(passenger);
+
+        record.passengerExitOrdered = true;
+
+        printf("gang vehicle: passenger %d ordered to disembark\n",
+               record.passengerId);
+    }
 }
 void net::engine::ReportGangPhoneTouch(
     int slot, int pedId, int phoneId)
