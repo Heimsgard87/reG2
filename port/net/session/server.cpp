@@ -1392,6 +1392,7 @@ return;
 
         return;
     }
+    
     if (mConfig.game.gangWarfare &&
     (text == "/phone" || text == "/phone recruit"))
 {
@@ -1403,10 +1404,17 @@ return;
                 ? engine::GangPhoneAction::Recruit
                 : engine::GangPhoneAction::Show;
 
-        const std::string message =
-            engine::UseGangPhone(slot, action);
+        bool available = false;
 
-        if (!message.empty())
+        const std::string message =
+            engine::UseGangPhone(
+                slot, action, &available);
+
+        if (text == "/phone" && available)
+        {
+            SendGangPhoneMenu(slot, true);
+        }
+        else if (!message.empty())
         {
             Notice(slot, message);
         }
@@ -1458,6 +1466,28 @@ void net::Server::ReportSent(int slot, const std::string& text)
            DescribeFields(engine::NetSchema(), *e, base.tick == baseTick ? was : NULL).c_str());
 }
 
+void net::Server::SendGangPhoneMenu(int slot, bool open)
+{
+    Slot& s = mSlots[slot];
+    s.gangPhoneOffered = open;
+
+    if (!s.used || s.peer == kArenaPeer)
+    {
+        return;
+    }
+
+    BitWriter w;
+
+    WriteText(w, kMsgGangPhoneMenu,
+              open ? "open" : "close");
+
+    mTransport->Send(
+        s.peer,
+        kChannelReliable,
+        w.Data().data(),
+        w.ByteCount(),
+        true);
+}
 void net::Server::Notice(int slot, const std::string& text, int except)
 {
     BitWriter w;
@@ -1783,37 +1813,61 @@ void net::Server::RunGangRecruitment()
     {
         Slot& s = mSlots[i];
 
-        const int phoneId = engine::ConsumeGangPhoneTouch((int)i);
+        const int phoneId =
+            engine::ConsumeGangPhoneTouch((int)i);
 
-if (phoneId >= 0 &&
-    mStarted &&
-    !engine::MapChangePending() &&
-    engine::CurrentRound().phase == kPhasePlaying &&
-    s.used)
-{
-    const std::string message =
-        engine::UseGangPhone(
-            (int)i, engine::GangPhoneAction::Show);
+        const bool servicesAllowed =
+            mStarted &&
+            !engine::MapChangePending() &&
+            engine::CurrentRound().phase == kPhasePlaying &&
+            s.used;
 
-if (!message.empty())
-{
-    Notice((int)i, message);
-}
-}
+        if (phoneId >= 0 || s.gangPhoneOffered)
+        {
+            bool available = false;
+            std::string message;
 
-        const bool hornActive = mStarted &&
-                                !engine::MapChangePending() &&
-                                s.used &&
-                                engine::PlayerHornActive((int)i);
+            if (servicesAllowed)
+            {
+                message = engine::UseGangPhone(
+                    (int)i,
+                    engine::GangPhoneAction::Show,
+                    &available);
+            }
 
-        const bool hornBegan = hornActive && !s.hornWasActive;
+            if (!available && s.gangPhoneOffered)
+            {
+                SendGangPhoneMenu((int)i, false);
+            }
+
+            if (phoneId >= 0 && servicesAllowed)
+            {
+                if (available && !s.gangPhoneOffered)
+                {
+                    SendGangPhoneMenu((int)i, true);
+                }
+                else if (!available && !message.empty())
+                {
+                    Notice((int)i, message);
+                }
+            }
+        }
+
+        const bool hornActive =
+            mStarted &&
+            !engine::MapChangePending() &&
+            s.used &&
+            engine::PlayerHornActive((int)i);
+
+        const bool hornBegan =
+            hornActive && !s.hornWasActive;
 
         s.hornWasActive = hornActive;
 
-      if (hornBegan)
-{
-    TryGangRecruitment((int)i, false);
-}
+        if (hornBegan)
+        {
+            TryGangRecruitment((int)i, false);
+        }
     }
 }
 void net::Server::Frame()

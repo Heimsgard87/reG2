@@ -10,7 +10,7 @@
 
 namespace net
 {
-const uint32_t kProtocolVersion = 56;
+const uint32_t kProtocolVersion = 57;
 const uint16_t kDefaultPort = 27920;
 const size_t kMaxPayload = 1372; // the largest unreliable ENet packet at any link MTU (1428: ENet's mtu 1400)
 // The link's MTU, IP packets (--mtu, 576 to 1428): 1280 by default, the smallest of the VPNs people play LAN games over
@@ -42,6 +42,7 @@ enum MsgType : uint8_t
     kMsgNotice = 11, // server -> client, reliable: a line to show (a vote started or decided, a player ready...)
     kMsgLeave = 12, // client -> server, reliable, then disconnect: why it leaves (its copy of the map differs...)
     kMsgPings = 13, // server -> client, unreliable, once a second: every player's ping, for the scoreboard
+    kMsgGangPhoneMenu = 14, // server -> client, reliable
 };
 
 // CRC-32s of a map's files (core/crc32.hpp): a client with other files would play another game

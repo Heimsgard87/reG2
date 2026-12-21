@@ -160,6 +160,8 @@ class Client
     void RoundKeys(uint32_t& local, uint32_t key); // F1 ready in the warmup, Y / N on an open vote
     bool FactionMenuActive();
     bool FactionKeys(uint32_t& local, uint32_t key);
+    bool GangPhoneMenuActive();
+bool GangPhoneKeys(uint32_t& local, uint32_t key);
     void CompleteChat(uint32_t& local, uint32_t key); // Tab in a command line: completed (CompleteCommand)
     void WatchChat(); // a chat line typed to its end that starts with '/' goes as a command
     void KeepChatLines(); // the lines players ended, kept over the frame for a while (the game shows them while typed)
@@ -267,6 +269,11 @@ class Client
     bool mFactionConfirmed = false;
     uint32_t mFactionKeyFrame = 0;
     uint32_t mFactionKey = 0;
+    bool mGangPhoneOpen = false;
+    bool mGangPhoneSuppressEnterExit = false;
+    int mGangPhoneCursor = 0;
+    uint32_t mGangPhoneKeyFrame = 0;
+    uint32_t mGangPhoneKey = 0;
     std::string mLeftWhy;
     uint32_t mMenuKeyFrame = 0, mMenuKey = 0; // the pause menu's last key and its frame (held: once)
     std::vector<bool> mWasWasted; // the test log: deaths this game carried out per player

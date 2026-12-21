@@ -53,6 +53,7 @@ struct FactionMenuLine
 
 std::vector<FactionMenuLine> gFactionChoices;
 int gFactionCursor = -1;
+bool gFactionMenuIsPhone = false;
 int gGangPowerLevel = -1;
 int gGangPowerIcon = -1;
 struct ChatLine
@@ -103,8 +104,10 @@ void net::engine::SetGangPowerHud(int power, int icon)
 }
 void net::engine::SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
-    int cursor)
+    int cursor,
+    bool phoneMenu)
 {
+    gFactionMenuIsPhone = phoneMenu;
     gFactionCursor = cursor;
     gFactionChoices.resize(choices.size());
 
@@ -123,8 +126,11 @@ void net::engine::SetFactionMenu(
         Widen(label, row.label.data(), row.label.size());
 
         const std::string count =
-            std::to_string(choices[i].players) +
-            (choices[i].players == 1 ? " PLAYER" : " PLAYERS");
+        phoneMenu
+            ? choices[i].detail
+            : std::to_string(choices[i].players) +
+              (choices[i].players == 1
+                  ? " PLAYER" : " PLAYERS");
 
         row.count.assign(count.size() + 1, 0);
         Widen(count, row.count.data(), row.count.size());
@@ -301,13 +307,36 @@ void DrawGangPowerHud()
 s32 DrawFactionMenu(s32 w, s32 y, s32 lineHeight)
 {
     y = DrawCentredWrapped(
-        L"SELECT YOUR FACTION",
+        gFactionMenuIsPhone
+            ? L"GANG SERVICES"
+            : L"SELECT YOUR FACTION",
         w, y, lineHeight);
 
     y += lineHeight;
 
-    const s32 left = w / 2 - 160;
-    const s32 right = w / 2 + 160;
+    s32 menuWidth = 320;
+
+for (FactionMenuLine& row : gFactionChoices)
+{
+    const s32 labelWidth =
+        Frontend::GetMaxTextWidth(
+            row.label.data(), gStyleTextFont);
+
+    const s32 detailWidth =
+        Frontend::GetMaxTextWidth(
+            row.count.data(), gStyleTextFont);
+
+    const s32 requiredWidth =
+        40 + labelWidth + 24 + detailWidth;
+
+    if (requiredWidth > menuWidth)
+    {
+        menuWidth = requiredWidth;
+    }
+}
+
+const s32 left = (w - menuWidth) / 2;
+const s32 right = left + menuWidth;
 
     for (size_t i = 0; i < gFactionChoices.size(); i++)
     {
@@ -356,7 +385,9 @@ s32 DrawFactionMenu(s32 w, s32 y, s32 lineHeight)
     y += lineHeight;
 
         return DrawCentredWrapped(
-        L"UP / DOWN - ENTER TO JOIN",
+        gFactionMenuIsPhone
+    ? L"UP / DOWN - ENTER - ESC CANCEL"
+    : L"UP / DOWN - ENTER TO JOIN",
         w, y, lineHeight);
 }
 bool IsTableRow(const std::vector<wchar_t>& line)

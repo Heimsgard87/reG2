@@ -13,6 +13,7 @@
 #include <string.h>
 #include <thread>
 #include <unordered_map>
+#include "Source/input_bits.hpp"
 
 namespace
 {
@@ -900,6 +901,11 @@ uint32_t net::Client::ChooseInput(uint32_t recordedInput)
     // player stands still: no controls go. While a chat line is typed, Escape is the line's (dropped: the game has no
     // use for it there)
     const uint32_t kKeyBits = 0x1FF000, kEscape = 0x01; // DIK_ESCAPE
+    if (GangPhoneKeys(local, key))
+{
+    mProbe.Input(mFrame, local);
+    return local;
+}
     const bool menu = engine::MenuOpen();
     const bool chatting = !menu && engine::TakeLocalChat().chatting;
     if (!mReplay && (local & kKeyDown) && (key == kEscape || menu))
@@ -1027,6 +1033,23 @@ void net::Client::HandleEvents(const std::vector<TransportEvent>& events)
             {
                 Rejoined(welcome);
             }
+            else if (type == kMsgGangPhoneMenu)
+            {
+                std::string text;
+
+                if (ReadText(r, text) && mConnected && !mReplay)
+                {
+                if (text == "open")
+                {
+                    mGangPhoneOpen = true;
+                    mGangPhoneCursor = 0;
+                }
+                else if (text == "close")
+                {
+                    mGangPhoneOpen = false;
+                }
+            }
+        }
             else if (type == kMsgNotice)
             {
                 std::string text;
@@ -1769,6 +1792,109 @@ void net::Client::SendCommand(const std::string& text)
 // is open; in the results, the number keys, or Up, Down and Enter, choose the next map. A gamepad's d-pad and A in the
 // results are the arrows and Enter (SetRoundPad); its ready and votes are the pause menu's. Not while typing a chat
 // line, whose keys they are then. The keys go to neither the game here nor the server
+bool net::Client::GangPhoneMenuActive()
+{
+    if (mReplay ||
+        !mConnected ||
+        mLeft ||
+        !engine::GangWarfareEnabled() ||
+        engine::MapChangePending() ||
+        engine::CurrentRound().phase != kPhasePlaying ||
+        engine::MenuOpen() ||
+        engine::TakeLocalChat().chatting)
+    {
+        mGangPhoneOpen = false;
+    }
+
+    return mGangPhoneOpen;
+}
+
+bool net::Client::GangPhoneKeys(
+    uint32_t& local, uint32_t key)
+{
+    const uint32_t kKeyDown = 0x200000;
+    const uint32_t kUp = 0xC8;
+    const uint32_t kDown = 0xD0;
+    const uint32_t kEnter = 0x1C;
+    const uint32_t kPadEnter = 0x9C;
+    const uint32_t kEscape = 0x01;
+
+    const bool down = (local & kKeyDown) != 0;
+
+    const bool repeated =
+        down &&
+        mGangPhoneKey != 0 &&
+        key == mGangPhoneKey &&
+        mFrame == mGangPhoneKeyFrame + 1;
+
+        if (mGangPhoneSuppressEnterExit)
+{
+    if (local & input_bit::EnterExit)
+    {
+        local &= ~uint32_t(input_bit::EnterExit);
+    }
+    else
+    {
+        mGangPhoneSuppressEnterExit = false;
+    }
+}
+    if (!GangPhoneMenuActive())
+{
+    if (repeated)
+    {
+        mGangPhoneKeyFrame = mFrame;
+
+        local &= ~uint32_t(
+            input_bit::KeyBits | input_bit::KeyDown);
+
+        return false;
+    }
+
+    mGangPhoneKey = 0;
+    return false;
+}
+
+    if (down &&
+        (key == kUp ||
+         key == kDown ||
+         key == kEnter ||
+         key == kPadEnter ||
+         key == kEscape))
+    {
+        if (!repeated)
+        {
+            if (key == kUp || key == kDown)
+            {
+                mGangPhoneCursor =
+                    (mGangPhoneCursor + 1) % 2;
+            }
+            else if (key == kEscape)
+            {
+                mGangPhoneOpen = false;
+            }
+            else
+{
+    if (mGangPhoneCursor == 0)
+    {
+        SendCommand("/phone recruit");
+    }
+
+    mGangPhoneSuppressEnterExit = true;
+    mGangPhoneOpen = false;
+}
+        }
+
+        mGangPhoneKeyFrame = mFrame;
+        mGangPhoneKey = key;
+    }
+    else
+    {
+        mGangPhoneKey = 0;
+    }
+
+    local = 0;
+    return true;
+}
 bool net::Client::FactionKeys(uint32_t& local, uint32_t key)
 {
     if (!FactionMenuActive())
@@ -2197,9 +2323,25 @@ if (choosingFaction)
     }
 }
 
-engine::SetFactionMenu(
-    factionRows,
-    choosingFaction ? mFactionCursor : -1);
+if (!choosingFaction && GangPhoneMenuActive())
+{
+    const std::vector<engine::FactionMenuRow> services =
+    {
+        {"Recruit henchmen", 0, gangIcon, "$500 EACH"},
+        {"Cancel", 0, -1, ""}
+    };
+
+    engine::SetFactionMenu(
+        services,
+        mGangPhoneCursor,
+        true);
+}
+else
+{
+    engine::SetFactionMenu(
+        factionRows,
+        choosingFaction ? mFactionCursor : -1);
+}
 }
 
 int net::Client::PeerPing(int slot) const

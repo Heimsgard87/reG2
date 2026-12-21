@@ -67,7 +67,9 @@ enum class GangPhoneAction
     Recruit
 };
 
-std::string UseGangPhone(int slot, GangPhoneAction action);
+std::string UseGangPhone(
+    int slot, GangPhoneAction action,
+    bool* available = nullptr);
 int GangPowerForSlot(int slot);
 int PlayerGangPower(const EntityState& e);
 std::string RecruitPlayerGangFromPhone(int slot, int phoneId);
@@ -276,17 +278,20 @@ void AddChatLine(const std::string& line);
 // Lines drawn over the frame until changed, centred near the top (the round's warmup, votes, results; overlay.cpp)
 void SetNetPanel(const std::vector<std::string>& lines);
 // One line drawn large in the middle of the frame (the game's message font) until changed; empty: none
+
+void SetGangPowerHud(int power, int icon);
 struct FactionMenuRow
 {
     std::string name;
     int players;
     int icon;
+    std::string detail;
 };
 
-void SetGangPowerHud(int power, int icon);
 void SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
-    int cursor);
+    int cursor,
+    bool phoneMenu = false);
 
 int GangMenuIndex(const char* gangName);
 void SetNetBanner(const std::string& text);

@@ -1532,8 +1532,13 @@ int net::engine::ConsumeGangPhoneTouch(int slot)
 }
 
 std::string net::engine::UseGangPhone(
-    int slot, GangPhoneAction action)
+    int slot, GangPhoneAction action,
+    bool* available)
 {
+    if (available)
+    {
+        *available = false;
+    }
     if (!GangWarfareEnabled() ||
         slot < 0 || slot >= MAX_PLAYERS ||
         !SlotInGame(slot) ||
@@ -1597,6 +1602,10 @@ std::string net::engine::UseGangPhone(
         return "Phone service offline.";
     }
 
+    if (available)
+    {
+        *available = true;
+    }
     if (action == GangPhoneAction::Recruit)
     {
         return RecruitPlayerGangFromPhone(
