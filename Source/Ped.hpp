@@ -261,7 +261,17 @@ class Ped
     EXPORT bool IsInvisibleOnFoot_466B70() const;
     EXPORT bool IsThreatToSearchingPed();
   private:
-    EXPORT Ped* FindBestTargetPed_Mode1(s32 max_x_check);
+        EXPORT Ped* FindBestTargetPed_Mode1(s32 max_x_check);
+
+    #if defined(GTA2_NET_PLAY)
+    public:
+        Ped* FindGangPatrolTarget()
+        {
+            return FindBestTargetPed_Mode1(3);
+        }
+
+    private:
+    #endif
     EXPORT Ped* FindBestTargetPed_Mode4(s32 max_x_check);
     EXPORT Ped* FindBestTargetPed_Mode5(s32 max_x_check);
     EXPORT Ped* FindBestTargetPed(s32 max_x_check);

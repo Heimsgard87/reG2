@@ -1257,6 +1257,48 @@ void net::engine::MaintainGangTestCars()
             {
                 continue;
             }
+    // Look for rival gang members while patrolling.
+    Ped* patrolDriver =
+        gPedManager->PedById(record.driverId);
+
+    if (patrolDriver &&
+        !patrolDriver->isDead() &&
+        patrolDriver->mpGang &&
+        patrolDriver->mpGang->mUsed &&
+        patrolDriver->mCar &&
+        !InCarTransition(patrolDriver) &&
+        patrolDriver->mCar->mDriver == patrolDriver &&
+        (u32)patrolDriver->mCar->mCarId == record.carId &&
+        !patrolDriver->mCar->IsDespawning() &&
+        patrolDriver->mCar->mAI &&
+        patrolDriver->get_objective() ==
+            objectives_enum::patrol_in_car_43)
+    {
+            Ped* target =
+                patrolDriver->FindGangPatrolTarget();
+
+        if (target &&
+            target != patrolDriver &&
+            !target->isDead() &&
+            target->mpGang &&
+            target->mpGang->mUsed &&
+            target->mCar != patrolDriver->mCar &&
+            memcmp(target->mpGang->mName,
+                   patrolDriver->mpGang->mName, 4) != 0)
+        {
+            patrolDriver->SetObjective2(
+                objectives_enum::no_obj_0);
+
+            patrolDriver->SetObjective(
+                objectives_enum::kill_char_any_means_19);
+
+            patrolDriver->set_objective_target_ped(target);
+
+            printf("gang vehicle: driver %d pursuing rival %d\n",
+                   record.driverId,
+                   (int)target->get_id());
+        }
+    }
 
             Ped* passenger =
                 gPedManager->PedById(seat.id);
