@@ -1394,9 +1394,10 @@ return;
     }
     
     if (mConfig.game.gangWarfare &&
-    (text == "/phone" ||
-     text == "/phone recruit" ||
-     text == "/phone van"))
+        (text == "/phone" ||
+         text == "/phone recruit" ||
+         text == "/phone van" ||
+         text == "/phone patrol"))
 {
     if (!engine::MapChangePending() &&
         engine::CurrentRound().phase == kPhasePlaying)
@@ -1412,6 +1413,11 @@ return;
         {
             action = engine::GangPhoneAction::DispatchVan;
         }
+        else if (text == "/phone patrol")
+{
+    action =
+        engine::GangPhoneAction::DispatchPatrolCar;
+}
 
         bool available = false;
 

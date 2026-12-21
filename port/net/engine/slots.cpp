@@ -900,7 +900,12 @@ struct GangTestCarRecord
 };
 
 constexpr int kGangTestFactionCount = 3;
-constexpr int kGangTestCarsPerFaction = 2;
+constexpr int kGangTestVansPerFaction = 2;
+constexpr int kGangTestPatrolsPerFaction = 2;
+
+constexpr int kGangTestCarsPerFaction =
+    kGangTestVansPerFaction +
+    kGangTestPatrolsPerFaction;
 
 constexpr int kGangTestFleetSize =
     kGangTestFactionCount * kGangTestCarsPerFaction;
@@ -923,7 +928,9 @@ struct GangTestCarSelection
 GangTestCarSelection gGangTestCarSelections[MAX_PLAYERS];
 }
 std::string net::engine::SpawnGangTestCar(
-    int slot, int* spawnedCrew)
+    int slot,
+    int* spawnedCrew,
+    GangVehicleKind kind)
 {
     if (spawnedCrew)
     {
@@ -969,12 +976,24 @@ std::string net::engine::SpawnGangTestCar(
         return "This faction has no vehicle service.";
     }
 
-    const int firstRecord =
-        factionIndex * kGangTestCarsPerFaction;
+    const bool patrolCar =
+    kind == GangVehicleKind::PatrolCar;
+
+const int requestedPassengers =
+    patrolCar ? 1 : kGangTestMaxPassengers;
+
+const int firstRecord =
+    factionIndex * kGangTestCarsPerFaction +
+    (patrolCar ? kGangTestVansPerFaction : 0);
+
+const int recordCount =
+    patrolCar
+        ? kGangTestPatrolsPerFaction
+        : kGangTestVansPerFaction;
 
     int recordIndex = -1;
 
-    for (int i = 0; i < kGangTestCarsPerFaction; ++i)
+    for (int i = 0; i < recordCount; ++i)
     {
         const int index = firstRecord + i;
 
@@ -988,13 +1007,15 @@ std::string net::engine::SpawnGangTestCar(
 
     if (recordIndex < 0)
     {
-        return "Your faction has dispatched all test vehicles.";
+        return patrolCar
+    ? "Your faction has reached its patrol car limit."
+    : "Your faction has reached its van limit.";
     }
 
     GangTestCarRecord& record =
         gGangTestCarRecords[recordIndex];
 
-    if (!PortRoomForPeds(1 + kGangTestMaxPassengers,
+    if (!PortRoomForPeds(1 + requestedPassengers,
                     false, "a gang vehicle crew"))
     {
         return "No room for additional gang members.";
@@ -1011,20 +1032,43 @@ std::string net::engine::SpawnGangTestCar(
     return "Vehicle style unavailable.";
 }
 
-const int candidates[] =
+const int vanCandidates[] =
 {
+    memcmp(gang->mName, "loon", 4) == 0
+        ? car_model_enum::ISETLIMO
+        : -1,
+
     car_model_enum::VAN,
     car_model_enum::bank_van,
     car_model_enum::TVVAN,
     car_model_enum::SWATVAN
 };
 
+const int patrolCandidates[] =
+{
+    static_cast<int>(gang->mGangCarModel),
+    car_model_enum::MERC,
+    car_model_enum::BUICK
+};
+
+const int* candidates =
+    patrolCar ? patrolCandidates : vanCandidates;
+
+const int candidateCount =
+    patrolCar
+        ? sizeof(patrolCandidates) / sizeof(patrolCandidates[0])
+        : sizeof(vanCandidates) / sizeof(vanCandidates[0]);
+
 int model = -1;
 int bestCapacity = 0;
 
-for (int candidate : candidates)
+for (int i = 0; i < candidateCount; ++i)
 {
-    if (!gGtx_0x106C->does_car_exist((u8)candidate))
+    const int candidate = candidates[i];
+
+    if (candidate < 0 ||
+        candidate > 255 ||
+        !gGtx_0x106C->does_car_exist((u8)candidate))
     {
         continue;
     }
@@ -1042,7 +1086,7 @@ for (int candidate : candidates)
         bestCapacity = capacity;
     }
 
-    if (capacity >= kGangTestMaxPassengers)
+    if (capacity >= requestedPassengers)
     {
         break;
     }
@@ -1050,7 +1094,9 @@ for (int candidate : candidates)
 
 if (model < 0)
 {
-    return "No suitable van available.";
+    return patrolCar
+        ? "No suitable patrol car available."
+        : "No suitable van available.";
 }
 
     // Locate the road network near the requesting player.
@@ -1134,7 +1180,7 @@ int crewCount = 1;
 const int capacity = car->GetMaxPassengers();
 
 for (int i = 0;
-     i < capacity && i < kGangTestMaxPassengers;
+     i < capacity && i < requestedPassengers;
      ++i)
 {
     Ped* passenger = gPedManager->AllocatePed();
@@ -1620,17 +1666,36 @@ std::string net::engine::UseGangPhone(
         return RecruitPlayerGangFromPhone(
             slot, station->objectId);
     }
-    if (action == GangPhoneAction::DispatchVan)
+    if (action == GangPhoneAction::DispatchVan ||
+    action == GangPhoneAction::DispatchPatrolCar)
 {
-    if (player->GetScore() < kGangPhoneVanCost)
+    const bool patrolCar =
+        action == GangPhoneAction::DispatchPatrolCar;
+
+    const int fullCost =
+        patrolCar
+            ? kGangPhonePatrolCost
+            : kGangPhoneVanCost;
+
+    const int expectedCrew =
+        patrolCar ? 2 : 1 + kGangTestMaxPassengers;
+
+    if (player->GetScore() < fullCost)
     {
-        return "You need $1000 to dispatch a van.";
+        return "You need $" +
+               std::to_string(fullCost) +
+               " to dispatch this vehicle.";
     }
 
     int crewCount = 0;
 
+    const GangVehicleKind kind =
+        patrolCar
+            ? GangVehicleKind::PatrolCar
+            : GangVehicleKind::Van;
+
     const std::string result =
-        SpawnGangTestCar(slot, &crewCount);
+        SpawnGangTestCar(slot, &crewCount, kind);
 
     if (crewCount <= 0)
     {
@@ -1638,16 +1703,18 @@ std::string net::engine::UseGangPhone(
     }
 
     const int cost =
-        kGangPhoneVanCost * crewCount /
-        (1 + kGangTestMaxPassengers);
+        fullCost * crewCount / expectedCrew;
 
     player->mScores.SetMoney(
         player->GetScore() - cost);
 
-    printf("gang phone: %s slot %d dispatched van, "
+    printf("gang phone: %s slot %d dispatched %s, "
            "crew %d, paid $%d\n",
            station->displayName,
-           slot, crewCount, cost);
+           slot,
+           patrolCar ? "patrol car" : "van",
+           crewCount,
+           cost);
 
     return result + ". Paid $" +
            std::to_string(cost);

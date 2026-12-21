@@ -1865,7 +1865,7 @@ bool net::Client::GangPhoneKeys(
         {
             if (key == kUp || key == kDown)
 {
-    constexpr int kChoices = 3;
+    constexpr int kChoices = 4;
 
     mGangPhoneCursor =
         (mGangPhoneCursor +
@@ -1883,6 +1883,10 @@ bool net::Client::GangPhoneKeys(
     SendCommand("/phone recruit");
 }
 else if (mGangPhoneCursor == 1)
+{
+    SendCommand("/phone patrol");
+}
+else if (mGangPhoneCursor == 2)
 {
     SendCommand("/phone van");
 }
@@ -2336,6 +2340,8 @@ if (!choosingFaction && GangPhoneMenuActive())
     const std::vector<engine::FactionMenuRow> services =
 {
     {"Recruit henchmen", 0, gangIcon, "$500 EACH"},
+    {"Dispatch patrol car", 0, -1,
+        "$" + std::to_string(engine::kGangPhonePatrolCost)},
     {"Dispatch van", 0, -1,
         "$" + std::to_string(engine::kGangPhoneVanCost)},
     {"Cancel", 0, -1, ""}
