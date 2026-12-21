@@ -15,7 +15,7 @@ Gang Warfare expands multiplayer beyond traditional deathmatch while
 preserving the unpredictable behaviour of the game's native AI.
 
 ## Current Features
-
+- **Downtown Only**
 - Three playable factions: Zaibatsu, Yakuza and Loonies.
 - Destructible and regenerating power generators.
 - Real-time faction power indicators.
@@ -39,6 +39,43 @@ This project builds upon the excellent work of the reG2 developers
 and contributors. The original project documentation follows below.
 
 ---
+## Getting Started
+
+Gang Warfare is enabled using the `--gang-warfare` server option.
+
+Example six-player server on Linux:
+
+```bash
+./build_linux64/reg2 \
+  --server \
+  --data "$HOME/.local/share/reG2" \
+  --map downtown-6p \
+  --players 6 \
+  --gang-warfare \
+  --gametype 1 \
+  --timelimit 30 \
+  --fraglimit 50 \
+  --port 27920
+```
+### Recommended Match Settings
+
+| Playstyle | Time Limit | Frag Limit |
+| --- | ---: | ---: |
+| Quick | 15 minutes | 25 |
+| Standard | 30 minutes | 50 |
+| Extended | 60 minutes | 100 |
+
+Longer matches encourage players to develop their faction,
+invest in reinforcements and engage with rival infrastructure.
+
+Police are disabled by default. Add `--police` to enable them,
+or `--police 1` through `--police 6` to specify the maximum
+wanted level.
+
+Upon joining, select a faction and visit your gang's telephone
+to access available gang services.
+
+A matching client build from this experimental branch is recommended.
 
 > [!WARNING]
 > **reG2 is a beta.** Expect bugs, and please report them. Multiplayer is new and still rough around the edges.
