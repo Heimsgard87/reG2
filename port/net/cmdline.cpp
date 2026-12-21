@@ -74,7 +74,7 @@ bool net::ParseOptions(std::vector<std::string>& args, NetOptions& o)
     static const char* const kServerOnly[] = {"--window", "--port", "--map", "--maps", "--minplayers", "--warmup", "--results",
                                               "--votes", "--rounds", "--players", "--gametype", "--fraglimit", "--timelimit",
                                               "--tickms", "--interest", "--traffic", "--police", "--kit", "--zoom", "--packets", "--arena", "--bots", "--seed",
-                                              "--ticks" "--gang-warfare"};
+                                              "--ticks", "--gang-warfare"};
     std::string serverOption;
     bool fragLimitGiven = false, interestGiven = false;
     for (size_t i = 0; i < args.size(); i++)
