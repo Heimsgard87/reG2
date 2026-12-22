@@ -16,4 +16,4 @@ struct GangRecruitmentPhone
 
 void ConfigureGangPhones(const char* gangName);
 const GangRecruitmentPhone* FindGangPhone(int phoneId);
-}
+} // namespace net::engine::gangwarfare

@@ -19,8 +19,7 @@ int net::engine::GangMenuIndex(const char* gangName)
         return 0;
     }
 
-    Gang* gang = gGangPool_CA8->FindGangByName(
-        reinterpret_cast<const char_type*>(gangName));
+    Gang* gang = gGangPool_CA8->FindGangByName(reinterpret_cast<const char_type*>(gangName));
 
     return gang && gang->mUsed ? GangIdx(gang) : 0;
 }
@@ -56,9 +55,7 @@ int net::engine::GangCombatOwnerSlot(Ped* ped)
 
     const int slot = owner->mPlayer->get_idx();
 
-    if (slot < 0 || slot >= MAX_PLAYERS ||
-        !SlotInGame(slot) ||
-        GetPlayer(slot)->mPlayerPed != owner)
+    if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot) || GetPlayer(slot)->mPlayerPed != owner)
     {
         return -1;
     }
@@ -76,8 +73,7 @@ bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
             return false;
         }
 
-        gang = gGangPool_CA8->FindGangByName(
-            reinterpret_cast<const char_type*>(gangName));
+        gang = gGangPool_CA8->FindGangByName(reinterpret_cast<const char_type*>(gangName));
 
         if (!gang || !gang->mUsed)
         {
@@ -91,11 +87,8 @@ bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
 
     Ped* ped = GetPlayer(slot)->mPlayerPed;
 
-    if (ped->mGameObject && !ped->mCar && !ped->isDead() &&
-        !GetPlayer(slot)->mWastedOrBusted &&
-        remap >= 0 && remap <= 15 &&
-        ped->mpGang == gang &&
-        (u8)ped->mRemap == (u8)remap)
+    if (ped->mGameObject && !ped->mCar && !ped->isDead() && !GetPlayer(slot)->mWastedOrBusted && remap >= 0 && remap <= 15 &&
+        ped->mpGang == gang && (u8)ped->mRemap == (u8)remap)
     {
         return true;
     }
@@ -107,9 +100,7 @@ bool net::engine::SetPlayerFaction(int slot, int remap, const char* gangName)
     Player* p = GetPlayer(slot);
     p->mPlayerPed->mpGang = gang;
 
-    printf("gang: player %d engine faction: %.4s\n",
-           slot,
-           gang ? reinterpret_cast<const char*>(gang->mName) : "none");
+    printf("gang: player %d engine faction: %.4s\n", slot, gang ? reinterpret_cast<const char*>(gang->mName) : "none");
 
     return true;
 }
@@ -120,36 +111,33 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
         return false;
     }
 
-    Gang* gang = gGangPool_CA8->FindGangByName(
-        reinterpret_cast<const char_type*>(gangName));
+    Gang* gang = gGangPool_CA8->FindGangByName(reinterpret_cast<const char_type*>(gangName));
 
     if (!gang || !gang->mUsed)
     {
         return false;
     }
 
-    printf("gang: %.4s territorial remap %d -> %d\n",
-           gangName, (int)gang->mRemap, remap);
+    printf("gang: %.4s territorial remap %d -> %d\n", gangName, (int)gang->mRemap, remap);
 
     gang->SetRemap((char_type)remap);
     gang->SetAngryWeapon(streetWeapon);
     printf("gang info phone: %.4s pos=(%.2f, %.2f, %.2f)\n",
-       gangName,
-       gang->mInfoPhoneX.mValue / 16384.0,
-       gang->mInfoPhoneY.mValue / 16384.0,
-       gang->mInfoPhoneZ.mValue / 16384.0);
+           gangName,
+           gang->mInfoPhoneX.mValue / 16384.0,
+           gang->mInfoPhoneY.mValue / 16384.0,
+           gang->mInfoPhoneZ.mValue / 16384.0);
 
-    printf("gang: %.4s street weapon set to %d\n",
-       gangName, streetWeapon);
+    printf("gang: %.4s street weapon set to %d\n", gangName, streetWeapon);
     printf("gang: %.4s weapons: basic=%u, angry=%u, hate=%u\n",
-       gangName,
-       (unsigned)gang->mBasicWeapon,
-       (unsigned)gang->mAngryWeapon,
-       (unsigned)gang->mHateWeapon);
+           gangName,
+           (unsigned)gang->mBasicWeapon,
+           (unsigned)gang->mAngryWeapon,
+           (unsigned)gang->mHateWeapon);
 
     gangwarfare::ConfigureGangPhones(gangName);
     gangwarfare::ConfigureGangGenerators(gangName);
-return true;
+    return true;
 }
 std::string net::engine::GangSurveyPosition(int slot)
 {
@@ -161,11 +149,7 @@ std::string net::engine::GangSurveyPosition(int slot)
     Player* p = GetPlayer(slot);
     Ped* ped = p->mPlayerPed;
 
-    if (ped->isDead() ||
-        p->mWastedOrBusted ||
-        ped->mCar ||
-        InCarTransition(ped) ||
-        !ped->mGameObject)
+    if (ped->isDead() || p->mWastedOrBusted || ped->mCar || InCarTransition(ped) || !ped->mGameObject)
     {
         return "Stand on foot to survey a position.";
     }
@@ -175,9 +159,7 @@ std::string net::engine::GangSurveyPosition(int slot)
 
     char position[128];
 
-    snprintf(position, sizeof(position),
-             "Position: X=%.2f Y=%.2f Z=%.2f",
-             x.ToFloat(), y.ToFloat(), z.ToFloat());
+    snprintf(position, sizeof(position), "Position: X=%.2f Y=%.2f Z=%.2f", x.ToFloat(), y.ToFloat(), z.ToFloat());
 
     return position;
 }
@@ -190,9 +172,7 @@ void net::engine::LogGangRestartZones()
 
     std::vector<gmp_map_zone*> restartZones;
 
-    for (gmp_map_zone* zone = gMap_0x370->GetFirstZoneOfType(Restart_16);
-         zone != nullptr;
-         zone = gMap_0x370->GetNextZone())
+    for (gmp_map_zone* zone = gMap_0x370->GetFirstZoneOfType(Restart_16); zone != nullptr; zone = gMap_0x370->GetNextZone())
     {
         restartZones.push_back(zone);
     }
@@ -206,8 +186,7 @@ void net::engine::LogGangRestartZones()
         const int x = zone->mX + zone->mW / 2;
         const int y = zone->mY + zone->mH / 2;
 
-        gmp_map_zone* territory =
-            gMap_0x370->GetZoneAtPosOfType(x, y, Gang_14);
+        gmp_map_zone* territory = gMap_0x370->GetZoneAtPosOfType(x, y, Gang_14);
 
         printf("gang: restart %zu at (%d,%d), size %dx%d, territory: %.*s\n",
                i,
@@ -216,8 +195,6 @@ void net::engine::LogGangRestartZones()
                (int)zone->mW,
                (int)zone->mH,
                territory ? (int)territory->mNameLength : 7,
-               territory
-                   ? reinterpret_cast<const char*>(territory->mName)
-                   : "neutral");
+               territory ? reinterpret_cast<const char*>(territory->mName) : "neutral");
     }
 }
