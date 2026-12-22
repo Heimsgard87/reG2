@@ -1,0 +1,326 @@
+// Faction follower recruitment and roster management.
+#include "recruitment.hpp"
+#include "phones.hpp"
+#include "generators.hpp"
+#include "../internal.hpp"
+#include "port/src/net_hooks.hpp"
+#include "Source/Char_Pool.hpp"
+#include "Source/Game.hpp"
+#include "Source/GameSession.hpp"
+#include "Source/Ped.hpp"
+#include "Source/PedGroup.hpp"
+#include "Source/Player.hpp"
+#include "Source/TagGame.hpp"
+#include "Source/Weapon.hpp"
+#include "Source/sprite.hpp"
+#include "Source/Car.hpp"
+#include "Source/map_0x370.hpp"
+#include "Source/ped_graphic_type.hpp"
+#include <string.h>
+#include "Gang.hpp"
+#include "Object_5C.hpp"
+#include "Source/SpriteGrid.hpp"
+#include "Source/Fix16_Rect.hpp"
+#include <unordered_map>
+#include "Source/ObjectPool.hpp"
+#include "Source/PathFinder.hpp"
+#include "Source/gtx_0x106C.hpp"
+#include "Source/ped_class.hpp"
+
+namespace
+{
+using net::engine::gangwarfare::kGangPhoneRecruitCost;
+constexpr int kGangStreetLimit = 3;
+constexpr int kGangPhoneLimit = 4;
+constexpr int kGangFollowerLimit =
+    kGangStreetLimit + kGangPhoneLimit;
+
+
+
+struct GangPhoneRoster
+{
+    int leaderId = 0;
+    int followerIds[kGangPhoneLimit] = {};
+};
+
+GangPhoneRoster gGangPhoneRosters[MAX_PLAYERS] = {};
+
+int CountGangPhoneFollowers(int slot, Ped* leader)
+{
+    GangPhoneRoster& roster = gGangPhoneRosters[slot];
+
+    if (roster.leaderId != leader->get_id())
+    {
+        roster = {};
+        roster.leaderId = leader->get_id();
+    }
+
+    int count = 0;
+    PedGroup* group = leader->mPedGroup;
+
+    for (int& id : roster.followerIds)
+    {
+        if (!id)
+        {
+            continue;
+        }
+
+        bool found = false;
+
+        if (group && group->mPedLeader == leader)
+        {
+            for (int i = 0; i < group->mCount34; ++i)
+            {
+                Ped* member = group->mPedList[i];
+
+                if (member && !member->isDead() &&
+                    member->get_id() == id)
+                {
+                    found = true;
+                    break;
+                }
+            }
+        }
+
+        if (found)
+        {
+            ++count;
+        }
+        else
+        {
+            id = 0;
+        }
+    }
+
+    return count;
+}
+
+void RecordGangPhoneFollower(int slot, Ped* recruit)
+{
+    for (int& id : gGangPhoneRosters[slot].followerIds)
+    {
+        if (!id)
+        {
+            id = recruit->get_id();
+            return;
+        }
+    }
+}
+bool GangRecruitSpawnClear(Fix16 x, Fix16 y, Fix16 z)
+{
+    if (!gMap_0x370 || !gSpriteGrid_1)
+    {
+        return false;
+    }
+
+    if (gMap_0x370->FindGroundZForCoord(x, y) != z)
+    {
+        return false;
+    }
+
+    const Fix16 radius = Fix16(1) / Fix16(4);
+
+    Fix16_Rect rect;
+
+    rect.mLeft = x - radius;
+    rect.mRight = x + radius;
+    rect.mTop = y - radius;
+    rect.mBottom = y + radius;
+    rect.mLowZ = z - radius;
+    rect.mHighZ = z + radius;
+
+    if (gSpriteGrid_1->CheckRectForCollisions(
+            &rect, false, sprite_types_enum::none_0, nullptr))
+    {
+        return false;
+    }
+
+    if (gSpriteGrid_2 &&
+        gSpriteGrid_2->CheckRectForCollisions(
+            &rect, false, sprite_types_enum::none_0, nullptr))
+    {
+        return false;
+    }
+
+    return true;
+}
+} // namespace
+
+void net::engine::gangwarfare::ResetGangRecruitmentRosters()
+{
+    for (GangPhoneRoster& roster : gGangPhoneRosters)
+    {
+        roster = {};
+    }
+}
+
+std::string net::engine::RecruitPlayerGangFromPhone(
+    int slot, int phoneId)
+{
+    if (!GangWarfareEnabled() ||
+        slot < 0 || slot >= MAX_PLAYERS ||
+        !SlotInGame(slot))
+    {
+        return {};
+    }
+
+    const gangwarfare::GangRecruitmentPhone* station =
+        gangwarfare::FindGangPhone(phoneId);
+
+    if (!station || station->spawnZ < 0)
+    {
+        return {};
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+    if (ped->isDead() ||
+        p->mWastedOrBusted ||
+        InCarTransition(ped) ||
+        ped->mCar ||
+        !ped->mGameObject)
+    {
+        return {};
+    }
+
+    if (!ped->mpGang ||
+        memcmp(ped->mpGang->mName, station->gangName, 4) != 0)
+    {
+        return "Wrong neighbourhood, pal.";
+    }
+    if (gangwarfare::GangGeneratorsRemaining(station->gangName) == 0)
+{
+    return "Phone service offline. All generators destroyed!";
+}
+
+    if (ped->mPedGroup &&
+        ped->mPedGroup->mPedLeader != ped)
+    {
+        return "You must lead your own squad.";
+    }
+
+    const int phoneCount = CountGangPhoneFollowers(slot, ped);
+
+    const int totalCount =
+        ped->mPedGroup ? ped->mPedGroup->mCount34 : 0;
+
+    if (phoneCount >= kGangPhoneLimit ||
+        totalCount >= kGangFollowerLimit)
+    {
+        return "You've got enough men already.";
+    }
+
+    if (p->GetScore() < kGangPhoneRecruitCost)
+    {
+        return "Come back when you've got the cash.";
+    }
+
+    int spawned = 0;
+
+    const Fix16 z = Fix16(station->spawnZ);
+
+    for (int position = 0; position < 4; ++position)
+    {
+        if (spawned >= 2 ||
+            phoneCount + spawned >= kGangPhoneLimit ||
+            totalCount + spawned >= kGangFollowerLimit ||
+            p->GetScore() < kGangPhoneRecruitCost)
+        {
+            break;
+        }
+
+        const Fix16 x = Fix16(station->spawnX) +
+            Fix16((position & 1) ? 3 : 1) / Fix16(4);
+
+        const Fix16 y = Fix16(station->spawnY) +
+            Fix16((position & 2) ? 3 : 1) / Fix16(4);
+
+        if (!GangRecruitSpawnClear(x, y, z))
+        {
+            continue;
+        }
+
+        Ped* recruit = gPedManager->SpawnPedAt(
+            x, y, z,
+            (u8)ped->mRemap,
+            Ang16(0));
+
+        if (!recruit)
+        {
+            break;
+        }
+
+        if (!ped->mPedGroup)
+        {
+            ped->SpawnPedGroupFollowers(0);
+        }
+
+        ped->mPedGroup->add_ped_to_end_of_list(recruit);
+        recruit->SetupFollower(ped, weapon_type::smg);
+        RecordGangPhoneFollower(slot, recruit);
+
+        // Charge only after successful recruitment.
+        p->mScores.SetMoney(
+            p->GetScore() - kGangPhoneRecruitCost);
+
+        ++spawned;
+
+        printf("gang phone: %s slot %d recruited SMG follower %d\n",
+               station->displayName,
+               slot, (int)recruit->get_id());
+    }
+
+    if (!spawned)
+    {
+        return "Reinforcements unavailable. Try again shortly.";
+    }
+
+    const int cost = spawned * kGangPhoneRecruitCost;
+
+    return std::string(station->displayName) +
+           " reinforcement dispatched. Paid $" +
+           std::to_string(cost);
+}
+bool net::engine::RecruitPlayerGang(int slot)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
+    {
+        return false;
+    }
+
+    Player* p = GetPlayer(slot);
+    Ped* ped = p->mPlayerPed;
+
+        if (ped->isDead() || p->mWastedOrBusted || InCarTransition(ped))
+    {
+        return false;
+    }
+
+    if (ped->mCar)
+    {
+        if (ped->mCar->mDriver != ped || !ped->mCar->mCarSprite)
+        {
+            return false;
+        }
+    }
+    else if (!ped->mGameObject)
+    {
+        return false;
+    }
+
+    if (ped->mPedGroup &&
+    ped->mPedGroup->mPedLeader != ped)
+{
+    return false;
+}
+
+const int phoneCount = CountGangPhoneFollowers(slot, ped);
+
+ped->RecruitNearbyPedsWithWeapon(
+    kGangStreetLimit + phoneCount,
+    Fix16(4),
+    weapon_type::pistol);
+
+    return true;
+}
