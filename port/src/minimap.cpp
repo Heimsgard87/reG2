@@ -29,6 +29,9 @@
 #if defined(GTA2_NET_PLAY)
 #include "port/net/engine/engine.hpp"
 #endif
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/gangwarfare/mission_hud.hpp"
+#endif
 
 namespace PortMinimap
 {
@@ -730,6 +733,10 @@ void Update()
     #if defined(GTA2_NET_PLAY)
     if (IsNetworkGame() && net::engine::GangWarfareEnabled())
     {
+        if (net::engine::gangwarfare::UpdateMissionWaypoint(arrow))
+{
+    return;
+}
         int phoneX, phoneY, phoneZ;
 
         if (!pPlayer ||

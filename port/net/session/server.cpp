@@ -14,6 +14,7 @@
 #include <string.h>
 #include <thread>
 #include "Source/enums.hpp"
+#include "../engine/gangwarfare/missions.hpp"
 
 namespace
 {
@@ -1355,6 +1356,33 @@ return;
         return;
     }
 
+    if (mConfig.game.gangWarfare &&
+    (text == "/mission" ||
+     text == "/missionstatus" ||
+     text == "/missioncancel"))
+{
+    if (!engine::MapChangePending() &&
+        engine::CurrentRound().phase == kPhasePlaying)
+    {
+        if (text == "/mission")
+        {
+            Notice(slot,
+                engine::gangwarfare::StartContract(slot));
+        }
+        else if (text == "/missionstatus")
+        {
+            Notice(slot,
+                engine::gangwarfare::ContractStatus(slot));
+        }
+        else
+        {
+            Notice(slot,
+                engine::gangwarfare::CancelContract(slot));
+        }
+    }
+
+    return;
+}
     // Dispatch an independent gang patrol vehicle.
     if (mConfig.game.gangWarfare && text == "/gangcar")
     {
@@ -1502,6 +1530,56 @@ void net::Server::SendGangPhoneMenu(int slot, bool open)
         w.Data().data(),
         w.ByteCount(),
         true);
+}
+void net::Server::SendGangMissionTargets()
+{
+    if (mTick % 6 != 0)
+    {
+        return;
+    }
+
+    for (size_t i = 0; i < mSlots.size(); ++i)
+    {
+        Slot& s = mSlots[i];
+
+        if (!s.used || s.peer == kArenaPeer)
+        {
+            continue;
+        }
+
+        int x, y, z;
+
+        const bool active =
+            engine::gangwarfare::ContractNavigationTarget(
+                (int)i, x, y, z);
+
+        if (!active && !s.gangMissionArrowSent)
+        {
+            continue;
+        }
+
+        const std::string text = active
+            ? std::to_string(x) + " " +
+              std::to_string(y) + " " +
+              std::to_string(z)
+            : "clear";
+
+            if (active && !s.gangMissionArrowSent)
+{
+    printf("gang mission HUD: sending target to slot %zu\n", i);
+}
+        BitWriter w;
+        WriteText(w, kMsgGangMissionTarget, text);
+
+        mTransport->Send(
+            s.peer,
+            kChannelReliable,
+            w.Data().data(),
+            w.ByteCount(),
+            true);
+
+        s.gangMissionArrowSent = active;
+    }
 }
 void net::Server::Notice(int slot, const std::string& text, int except)
 {
@@ -1916,7 +1994,16 @@ if (mConfig.game.gangWarfare &&
     !engine::MapChangePending())
 {
     engine::MaintainGangTestCars();
+
+    for (const auto& notice :
+         engine::gangwarfare::MaintainContracts())
+    {
+        Notice(notice.slot, notice.text);
+    }
+
+    SendGangMissionTargets();
 }
+
 RunGangRecruitment();
 Snapshot world;
 engine::Capture(world);

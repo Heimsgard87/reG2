@@ -14,6 +14,8 @@
 #include <thread>
 #include <unordered_map>
 #include "Source/input_bits.hpp"
+#include "../engine/gangwarfare/mission_hud.hpp"
+#include <sstream>
 
 namespace
 {
@@ -1033,6 +1035,31 @@ void net::Client::HandleEvents(const std::vector<TransportEvent>& events)
             {
                 Rejoined(welcome);
             }
+            else if (type == kMsgGangMissionTarget)
+{
+    std::string text;
+
+    if (ReadText(r, text) &&
+        mConnected && !mReplay &&
+        !engine::MapChangePending())
+    {
+        if (text == "clear")
+        {
+            engine::gangwarfare::ClearMissionArrow();
+        }
+        else
+        {
+            int x, y, z;
+            std::istringstream coords(text);
+
+            if (coords >> x >> y >> z)
+            {
+                engine::gangwarfare::SetMissionArrowTarget(
+                    x, y, z);
+            }
+        }
+    }
+}
             else if (type == kMsgGangPhoneMenu)
             {
                 std::string text;
@@ -1111,6 +1138,7 @@ void net::Client::OnMapChange(BitReader& r)
     MapChange m;
     if (ReadMapChange(r, m))
     {
+    engine::gangwarfare::ClearMissionArrow();
         // Not synced, our ticks don't run: at once
         const uint32_t end = mSynced ? std::min(m.endTick, mTick + kMaxMapChangePause) : 0;
         ChangeGame(m.map, m.gmp, m.sty, m.scr, m.print, m.game, m.players, m.slot, end);
@@ -2300,6 +2328,15 @@ void net::Client::ShowRound()
 }
 
 engine::SetGangPowerHud(gangPower, gangIcon);
+if (mConnected && !mReplay && !mLeft &&
+    engine::CurrentRound().phase == kPhasePlaying)
+{
+    engine::gangwarfare::UpdateMissionArrow();
+}
+else
+{
+    engine::gangwarfare::ClearMissionArrow();
+}
 
 std::vector<engine::FactionMenuRow> factionRows;
 
