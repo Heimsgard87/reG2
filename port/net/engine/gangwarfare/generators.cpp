@@ -4,16 +4,9 @@
 #include "port/src/net_hooks.hpp"
 #include "Source/Char_Pool.hpp"
 #include "Source/Game.hpp"
-#include "Source/GameSession.hpp"
 #include "Source/Ped.hpp"
-#include "Source/PedGroup.hpp"
 #include "Source/Player.hpp"
-#include "Source/TagGame.hpp"
-#include "Source/Weapon.hpp"
 #include "Source/sprite.hpp"
-#include "Source/Car.hpp"
-#include "Source/map_0x370.hpp"
-#include "Source/ped_graphic_type.hpp"
 #include <string.h>
 #include "Gang.hpp"
 #include "Object_5C.hpp"
@@ -21,9 +14,6 @@
 #include "Source/Fix16_Rect.hpp"
 #include <unordered_map>
 #include "Source/ObjectPool.hpp"
-#include "Source/PathFinder.hpp"
-#include "Source/gtx_0x106C.hpp"
-#include "Source/ped_class.hpp"
 
 namespace
 {
