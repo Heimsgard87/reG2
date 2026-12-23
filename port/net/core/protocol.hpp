@@ -44,6 +44,7 @@ enum MsgType : uint8_t
     kMsgPings = 13, // server -> client, unreliable, once a second: every player's ping, for the scoreboard
     kMsgGangPhoneMenu = 14, // server -> client, reliable
     kMsgGangMissionTarget = 15, // server -> client, reliable
+    kMsgGangMissionBrief = 16, // server -> client, reliable
 };
 
 // CRC-32s of a map's files (core/crc32.hpp): a client with other files would play another game

@@ -62,6 +62,7 @@ class Server
         bool gangDeployed = false;
         bool hornWasActive = false;
         bool gangPhoneOffered = false;
+        bool missionPhoneOffered = false;
         bool gangMissionArrowSent = false;
         bool gangRecruitAttempted = false;
 uint32_t lastGangRecruitTick = 0;
@@ -138,7 +139,7 @@ uint32_t lastGangRecruitTick = 0;
     void ChangeToMap(int map); // voteMaps' <map>, for everyone
     void Kick(int slot);
     void Notice(int slot, const std::string& text, int except = -1); // to one client (slot) or all (-1) but <except>
-    void SendGangPhoneMenu(int slot, bool open);
+    void SendGangPhoneMenu(int slot, bool open, bool contracts = false);
     void SendGangMissionTargets();
     std::vector<RoundPlayer> RoundPlayers(const Snapshot& world) const;
     void StartOver(); // a new game (the next map): its start, and every client's baseline, again

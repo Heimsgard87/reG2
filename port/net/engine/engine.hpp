@@ -287,6 +287,7 @@ Round& CurrentRound();
 void NewRound(); // every slot in the game respawned with no score, weapons or power-ups
 void FreshScores(int slot); // its frags, points, deaths, tag time and HUD (money, frags, multiplier) as at a game's start
 void ShowHudMessage(const char* text); // a line over the frame for a few seconds (overlay.cpp, with the status lines)
+void ShowGangMissionBrief(const std::string& id);
 // A chat line someone sent, over the frame above the lines being typed: the last 5, each for 10 s (overlay.cpp)
 void AddChatLine(const std::string& line);
 // Lines drawn over the frame until changed, centred near the top (the round's warmup, votes, results; overlay.cpp)
@@ -305,7 +306,8 @@ struct FactionMenuRow
 void SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
     int cursor,
-    bool phoneMenu = false);
+    bool phoneMenu = false,
+    bool contractsMenu = false);
 
 int GangMenuIndex(const char* gangName);
 void SetNetBanner(const std::string& text);

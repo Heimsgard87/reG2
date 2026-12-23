@@ -17,6 +17,9 @@
 #include "map_0x370.hpp"
 #include "rng.hpp"
 #include "block_face.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/gangwarfare/missions.hpp"
+#endif
 
 EXTERN_GLOBAL(Ang16, kAng0_677CE8);
 DEFINE_GLOBAL_INIT(Fix16, kF16Zero, Fix16(0), 0x677B90);
@@ -675,7 +678,15 @@ void CarAI::BrakeForBlockedRoadAhead()
     u8 probe_steps = 0;
     Fix16 default_probe_x = Fix16(static_cast<u8>(gCurrCarAI_ProbeX.ToInt()));
     Fix16 default_probe_y = Fix16(static_cast<u8>(gCurrCarAI_ProbeY.ToInt()));
-    if (gBlockedRoadBrakeTimer && !this->mBf24.bHasRightOfWay)
+    #if defined(GTA2_NET_PLAY)
+    const bool evadingContract =
+        net::engine::gangwarfare::IsEvadingContractCar(mCar);
+#else
+    const bool evadingContract = false;
+#endif
+    if (gBlockedRoadBrakeTimer &&
+    !this->mBf24.bHasRightOfWay &&
+    !evadingContract)
     {
         if (gBlockedRoadBrakeTimer > 0)
         {
@@ -688,7 +699,10 @@ void CarAI::BrakeForBlockedRoadAhead()
     }
     else
     {
-        gBlockedRoadBrakeTimer = 50;
+        if (!evadingContract)
+        {
+            gBlockedRoadBrakeTimer = 50;
+        }
         u8 bSecondPass;
         if (!this->mBf24.bHasRightOfWay)
         {
@@ -4656,7 +4670,19 @@ void CarAI::ScanAheadForObstacles()
         }
 
         Fix16 target_speed = kFpPoint06;
-        if (kFpPoint06 > this->mMaxSpeed)
+        Fix16 brake_speed = kFpPoint09_677B78;
+        Fix16 handbrake_speed = kFpPoint1_6779B8;
+
+        #if defined(GTA2_NET_PLAY)
+        if (net::engine::gangwarfare::IsEvadingContractCar(mCar))
+        {
+            target_speed = Fix16(16) / Fix16(100);
+            brake_speed = Fix16(19) / Fix16(100);
+            handbrake_speed = Fix16(22) / Fix16(100);
+        }
+        #endif
+
+        if (target_speed > this->mMaxSpeed)
         {
             target_speed = this->mMaxSpeed;
         }
@@ -4671,11 +4697,11 @@ void CarAI::ScanAheadForObstacles()
             return;
         }
 
-        if (sCurrCarAIVelocity > kFpPoint1_6779B8)
+        if (sCurrCarAIVelocity > handbrake_speed)
         {
             mCar->DoBrakeAndHandbrake();
         }
-        else if (sCurrCarAIVelocity > kFpPoint09_677B78)
+        else if (sCurrCarAIVelocity > brake_speed)
         {
             mCar->DoBrake();
         }
@@ -5030,6 +5056,16 @@ void CarAI::UpdateDrivingAI()
         mBf24.bArrowSteerAssist = true;
     }
 
+    #if defined(GTA2_NET_PLAY)
+    if (net::engine::gangwarfare::ShouldReverseContractCar(
+            mCar, mBf24.bCollidedWithCar && mCarInCollision))
+    {
+        mCar->mPhysics->SetGoStraight();
+        mCar->mPhysics->SetHandBrakeOff();
+        mCar->mPhysics->ForceReverseInput();
+        mBf24.bArrowSteerAssist = false;
+    }
+#endif
     mCarInCollision = NULL;
     mBf24.bCollidedWithCar = false;
 }

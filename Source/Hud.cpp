@@ -2244,6 +2244,42 @@ size_t Hud_Brief::FormatCurrentBrief()
     LOCAL_STATIC_INIT(s32, sMaxLineWidth, 576, 0x62689C);
     size_t num_chars;
     char_type brief_face_idx;
+    #if defined(GTA2_NET_PLAY)
+    if (mCurrBriefs)
+    {
+        const char* id = mCurrBriefs->mBriefIdStr;
+        const wchar_t* text = nullptr;
+
+        if (strcmp(id, "gwintz") == 0)
+        {
+            mFaceIdx = 3;
+            text = L"The driver knows too much. Destroy that car. Leave no evidence!";
+        }
+        else if (strcmp(id, "gwinty") == 0)
+        {
+            mFaceIdx = 2;
+            text = L"Our trust has been betrayed. Eliminate the vehicle before it reaches its destination.";
+        }
+        else if (strcmp(id, "gwintl") == 0)
+        {
+            mFaceIdx = 1;
+            text = L"That car has secrets! Make it go BOOM! No car, no secrets!";
+        }
+        else if (strcmp(id, "gwintn") == 0)
+        {
+            mFaceIdx = 8;
+            text = L"Destroy the target vehicle. Eliminating the driver alone won't complete the job.";
+        }
+
+        if (text)
+        {
+            mNumLines = gText_0x14->InsertLineBreaksAndGetNumLines(
+                mStr, text, 440, gBriefFont);
+
+            return wcslen(mStr);
+        }
+    }
+#endif
 
     if (mCurrBriefs)
     {

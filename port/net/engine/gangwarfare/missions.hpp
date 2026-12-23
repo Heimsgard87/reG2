@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+class Car;
+
 namespace net::engine::gangwarfare
 {
 struct ContractNotice
@@ -11,9 +13,14 @@ struct ContractNotice
     std::string text;
 };
 
-std::string StartContract(int slot);
+std::string StartContract(int slot, bool* accepted = nullptr);
 std::string ContractStatus(int slot);
 std::string CancelContract(int slot);
 std::vector<ContractNotice> MaintainContracts();
+
 bool ContractNavigationTarget(int slot, int& x, int& y, int& z);
+bool IsEvadingContractCar(const Car* car);
+bool ShouldReverseContractCar(Car* car, bool touchingCar);
+
+inline constexpr int kContractReward = 10000;
 } // namespace net::engine::gangwarfare

@@ -246,6 +246,7 @@ bool ObjectModelKnown(int model)
             model == objects::oil_9 ||
             (net::engine::GangWarfareEnabled() &&
              (model == objects::blue_phone_164 ||
+              model == objects::yellow_phone_179 ||
               (model == objects::power_generator_281 &&
                Definition(objects::powergen_light_284)) ||
               model == objects::destroyed_powergen_282)));

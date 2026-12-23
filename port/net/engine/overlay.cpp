@@ -17,6 +17,9 @@
 #if defined(GTA2_PORT_SDL)
 #include "port/src/minimap_internal.hpp"
 #endif
+#include "Source/Hud.hpp"
+#include "Source/hud_brief_priority.hpp"
+#include <optional>
 
 namespace
 {
@@ -43,6 +46,9 @@ namespace
 {
 wchar_t gAnnouncement[128];
 long long gAnnouncementUntilMs;
+std::optional<Hud_Brief> gGangMissionBrief;
+long long gGangBriefNextTickMs = 0;
+int gGangBriefGeneration = -1;
 std::vector<std::vector<wchar_t>> gPanel; // SetNetPanel's lines, widened
 struct FactionMenuLine
 {
@@ -54,6 +60,7 @@ struct FactionMenuLine
 std::vector<FactionMenuLine> gFactionChoices;
 int gFactionCursor = -1;
 bool gFactionMenuIsPhone = false;
+bool gFactionMenuIsContracts = false;
 int gGangPowerLevel = -1;
 int gGangPowerIcon = -1;
 struct ChatLine
@@ -74,6 +81,22 @@ void net::engine::ShowHudMessage(const char* text)
 {
     Widen(text, gAnnouncement, sizeof(gAnnouncement) / sizeof(gAnnouncement[0]));
     gAnnouncementUntilMs = NowMs() + 4000;
+}
+
+void net::engine::ShowGangMissionBrief(const std::string& id)
+{
+    if (gHud_2B00 && GangWarfareEnabled() &&
+        (id == "gwintz" || id == "gwinty" ||
+         id == "gwintl" || id == "gwintn"))
+    {
+        gGangMissionBrief.emplace();
+
+        gGangMissionBrief->SetHudBrief(
+            hud_brief_priority::now_3, id.c_str());
+
+        gGangBriefNextTickMs = NowMs() + 33;
+        gGangBriefGeneration = GameGeneration();
+    }
 }
 
 void net::engine::AddChatLine(const std::string& line)
@@ -105,9 +128,11 @@ void net::engine::SetGangPowerHud(int power, int icon)
 void net::engine::SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
     int cursor,
-    bool phoneMenu)
+    bool phoneMenu,
+    bool contractsMenu)
 {
     gFactionMenuIsPhone = phoneMenu;
+    gFactionMenuIsContracts = contractsMenu;
     gFactionCursor = cursor;
     gFactionChoices.resize(choices.size());
 
@@ -307,10 +332,12 @@ void DrawGangPowerHud()
 s32 DrawFactionMenu(s32 w, s32 y, s32 lineHeight)
 {
     y = DrawCentredWrapped(
-        gFactionMenuIsPhone
+    gFactionMenuIsContracts
+        ? L"CONTRACTS"
+        : gFactionMenuIsPhone
             ? L"GANG SERVICES"
             : L"SELECT YOUR FACTION",
-        w, y, lineHeight);
+    w, y, lineHeight);
 
     y += lineHeight;
 
@@ -553,6 +580,34 @@ void net::engine::DrawOverlay()
         panelY = gPanel[i][0] ? DrawCentredWrapped(gPanel[i].data(), w, panelY, kLine) : panelY + kLine;
         i++;
     }
+    if (gGangMissionBrief)
+{
+    if (!GangWarfareEnabled() ||
+        gGangBriefGeneration != GameGeneration())
+    {
+        gGangMissionBrief.reset();
+    }
+    else
+    {
+        const long long now = NowMs();
+
+        while (gGangMissionBrief->mCurrBriefs &&
+               now >= gGangBriefNextTickMs)
+        {
+            gGangMissionBrief->UpdateBrief();
+            gGangBriefNextTickMs += 33;
+        }
+
+        if (!gGangMissionBrief->mCurrBriefs)
+        {
+            gGangMissionBrief.reset();
+        }
+        else if (!MenuOpen() && !board)
+        {
+            gGangMissionBrief->DrawBrief();
+        }
+    }
+}
     if (gAnnouncement[0] && NowMs() < gAnnouncementUntilMs && !MenuOpen() && !board) // the pause menu would hide it
     {
         const s32 ay =

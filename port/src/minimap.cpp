@@ -31,6 +31,7 @@
 #endif
 #if defined(GTA2_NET_PLAY)
 #include "port/net/engine/gangwarfare/mission_hud.hpp"
+#include "../net/engine/gangwarfare/mission_phones.hpp"
 #endif
 
 namespace PortMinimap
@@ -738,10 +739,11 @@ void Update()
     return;
 }
         int phoneX, phoneY, phoneZ;
+        bool contracts = false;
 
         if (!pPlayer ||
-            !net::engine::GangPhoneNavigationTarget(
-                pPlayer->get_idx(), phoneX, phoneY, phoneZ))
+            !net::engine::gangwarfare::NearestPhoneNavigationTarget(
+                pPlayer->get_idx(), phoneX, phoneY, phoneZ, contracts))
         {
             arrow.ClearTargets();
             return;
@@ -769,9 +771,11 @@ void Update()
         if (arrow.HasNeitherTarget())
         {
             arrow.PortStart(-1);
-            arrow.SetArrowColour(4);
-            arrow.mTargets.mArrowSprtIdx = 0;
         }
+
+        arrow.SetArrowColour(contracts ? 1 : 4);
+        arrow.mTargets.mArrowSprtIdx =
+            contracts ? PortArrowIndex(*PortLookOf(7)) : 0;
 
         arrow.SetArrowAim(targetX, targetY, targetZ);
         arrow.Service();

@@ -31,6 +31,7 @@ bool Usable(const Object* o)
             o->mModel == objects::oil_9 ||
             (net::engine::GangWarfareEnabled() &&
              (o->mModel == objects::blue_phone_164 ||
+              o->mModel == objects::yellow_phone_179 ||
               o->mModel == objects::power_generator_281 ||
               o->mModel == objects::destroyed_powergen_282)));
 }

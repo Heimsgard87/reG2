@@ -16,6 +16,7 @@
 #include "Source/input_bits.hpp"
 #include "../engine/gangwarfare/mission_hud.hpp"
 #include <sstream>
+#include "../engine/gangwarfare/missions.hpp"
 
 namespace
 {
@@ -1066,17 +1067,28 @@ void net::Client::HandleEvents(const std::vector<TransportEvent>& events)
 
                 if (ReadText(r, text) && mConnected && !mReplay)
                 {
-                if (text == "open")
-                {
-                    mGangPhoneOpen = true;
-                    mGangPhoneCursor = 0;
-                }
+                if (text == "open" || text == "contracts")
+            {
+                mGangPhoneContracts = text == "contracts";
+                mGangPhoneOpen = true;
+                mGangPhoneCursor = 0;
+            }
                 else if (text == "close")
                 {
                     mGangPhoneOpen = false;
                 }
             }
         }
+        else if (type == kMsgGangMissionBrief)
+{
+    std::string id;
+
+    if (ReadText(r, id) && mConnected && !mReplay)
+    {
+        printf("gang brief: received %s\n", id.c_str());
+        engine::ShowGangMissionBrief(id);
+    }
+}
             else if (type == kMsgNotice)
             {
                 std::string text;
@@ -1893,7 +1905,7 @@ bool net::Client::GangPhoneKeys(
         {
             if (key == kUp || key == kDown)
 {
-    constexpr int kChoices = 4;
+    const int kChoices = mGangPhoneContracts ? 2 : 4;
 
     mGangPhoneCursor =
         (mGangPhoneCursor +
@@ -1906,7 +1918,14 @@ bool net::Client::GangPhoneKeys(
             }
             else
 {
+if (mGangPhoneContracts)
+{
     if (mGangPhoneCursor == 0)
+    {
+        SendCommand("/mission");
+    }
+}
+else if (mGangPhoneCursor == 0)
 {
     SendCommand("/phone recruit");
 }
@@ -2374,20 +2393,33 @@ if (choosingFaction)
 
 if (!choosingFaction && GangPhoneMenuActive())
 {
-    const std::vector<engine::FactionMenuRow> services =
-{
-    {"Recruit henchmen", 0, gangIcon, "$500 EACH"},
-    {"Dispatch patrol car", 0, -1,
-        "$" + std::to_string(engine::kGangPhonePatrolCost)},
-    {"Dispatch van", 0, -1,
-        "$" + std::to_string(engine::kGangPhoneVanCost)},
-    {"Cancel", 0, -1, ""}
-};
+    if (mGangPhoneContracts)
+    {
+        const std::vector<engine::FactionMenuRow> contracts =
+        {
+            {"Interception", 0, -1,
+                "$" + std::to_string(engine::gangwarfare::kContractReward)},
+            {"Cancel", 0, -1, ""}
+        };
 
-    engine::SetFactionMenu(
-        services,
-        mGangPhoneCursor,
-        true);
+        engine::SetFactionMenu(
+            contracts, mGangPhoneCursor, true, true);
+    }
+    else
+    {
+        const std::vector<engine::FactionMenuRow> services =
+        {
+            {"Recruit henchmen", 0, gangIcon, "$500 EACH"},
+            {"Dispatch patrol car", 0, -1,
+             "$" + std::to_string(engine::kGangPhonePatrolCost)},
+            {"Dispatch van", 0, -1,
+             "$" + std::to_string(engine::kGangPhoneVanCost)},
+            {"Cancel", 0, -1, ""}
+        };
+
+        engine::SetFactionMenu(
+            services, mGangPhoneCursor, true);
+    }
 }
 else
 {

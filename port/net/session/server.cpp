@@ -15,6 +15,7 @@
 #include <thread>
 #include "Source/enums.hpp"
 #include "../engine/gangwarfare/missions.hpp"
+#include "../engine/gangwarfare/mission_phones.hpp"
 
 namespace
 {
@@ -1365,10 +1366,43 @@ return;
         engine::CurrentRound().phase == kPhasePlaying)
     {
         if (text == "/mission")
-        {
-            Notice(slot,
-                engine::gangwarfare::StartContract(slot));
-        }
+{
+    if (!mStarted ||
+        !engine::gangwarfare::MissionPhoneNearby(slot))
+    {
+        Notice(slot, "Visit the yellow contract phone.");
+    }
+    else
+    {
+        bool accepted = false;
+
+const std::string message =
+    engine::gangwarfare::StartContract(slot, &accepted);
+
+Notice(slot, message);
+
+Slot& s = mSlots[slot];
+
+if (accepted && s.used && s.peer != kArenaPeer)
+{
+    const char* brief = "gwintn";
+
+    if (s.gangAffiliation == "zaibatsu")
+        brief = "gwintz";
+    else if (s.gangAffiliation == "yakuza")
+        brief = "gwinty";
+    else if (s.gangAffiliation == "loonies")
+        brief = "gwintl";
+
+        printf("gang brief: sending %s to slot %d\n", brief, slot);
+    BitWriter w;
+    WriteText(w, kMsgGangMissionBrief, brief);
+
+    mTransport->Send(s.peer, kChannelReliable,
+                     w.Data().data(), w.ByteCount(), true);
+}
+    }
+}
         else if (text == "/missionstatus")
         {
             Notice(slot,
@@ -1457,7 +1491,7 @@ return;
         {
             SendGangPhoneMenu(slot, true);
         }
-        else if (!message.empty())
+            else if (!message.empty())
         {
             Notice(slot, message);
         }
@@ -1509,10 +1543,12 @@ void net::Server::ReportSent(int slot, const std::string& text)
            DescribeFields(engine::NetSchema(), *e, base.tick == baseTick ? was : NULL).c_str());
 }
 
-void net::Server::SendGangPhoneMenu(int slot, bool open)
+void net::Server::SendGangPhoneMenu(int slot, bool open, bool contracts)
 {
     Slot& s = mSlots[slot];
-    s.gangPhoneOffered = open;
+
+    s.gangPhoneOffered = open && !contracts;
+    s.missionPhoneOffered = open && contracts;
 
     if (!s.used || s.peer == kArenaPeer)
     {
@@ -1522,7 +1558,7 @@ void net::Server::SendGangPhoneMenu(int slot, bool open)
     BitWriter w;
 
     WriteText(w, kMsgGangPhoneMenu,
-              open ? "open" : "close");
+              open ? (contracts ? "contracts" : "open") : "close");
 
     mTransport->Send(
         s.peer,
@@ -1533,7 +1569,7 @@ void net::Server::SendGangPhoneMenu(int slot, bool open)
 }
 void net::Server::SendGangMissionTargets()
 {
-    if (mTick % 6 != 0)
+    if (mTick % 2 != 0)
     {
         return;
     }
@@ -1909,13 +1945,26 @@ void net::Server::RunGangRecruitment()
         const int phoneId =
             engine::ConsumeGangPhoneTouch((int)i);
 
-        const bool servicesAllowed =
-            mStarted &&
-            !engine::MapChangePending() &&
-            engine::CurrentRound().phase == kPhasePlaying &&
-            s.used;
+            const bool servicesAllowed =
+                mStarted &&
+                !engine::MapChangePending() &&
+                engine::CurrentRound().phase == kPhasePlaying &&
+                s.used;
 
-        if (phoneId >= 0 || s.gangPhoneOffered)
+        const bool missionNearby =
+            servicesAllowed &&
+            engine::gangwarfare::MissionPhoneNearby((int)i);
+
+        if (missionNearby && !s.missionPhoneOffered)
+        {
+            SendGangPhoneMenu((int)i, true, true);
+        }
+        else if (!missionNearby && s.missionPhoneOffered)
+        {
+            SendGangPhoneMenu((int)i, false);
+        }
+
+        if (!missionNearby && (phoneId >= 0 || s.gangPhoneOffered))
         {
             bool available = false;
             std::string message;

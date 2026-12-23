@@ -11,6 +11,7 @@
 #include "Source/map_0x370.hpp"
 #include <string.h>
 #include "Gang.hpp"
+#include "mission_phones.hpp"
 
 int net::engine::GangMenuIndex(const char* gangName)
 {
@@ -136,6 +137,7 @@ bool net::engine::ConfigureGang(const char* gangName, int remap, int streetWeapo
            (unsigned)gang->mHateWeapon);
 
     gangwarfare::ConfigureGangPhones(gangName);
+    gangwarfare::ConfigureMissionPhone();
     gangwarfare::ConfigureGangGenerators(gangName);
     return true;
 }

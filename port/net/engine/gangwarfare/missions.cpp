@@ -11,14 +11,14 @@
 #include "Source/gtx_0x106C.hpp"
 #include "Source/ped_graphic_type.hpp"
 #include "Source/sprite.hpp"
-
 #include <cstdio>
+#include <random>
+#include "Source/CarAI.hpp"
 
 namespace net::engine::gangwarfare
 {
 namespace
 {
-constexpr int kContractReward = 10000;
 constexpr long long kSecondUs = 1000000LL;
 constexpr long long kContractDurationUs = 180 * kSecondUs;
 constexpr long long kContractCooldownUs = 120 * kSecondUs;
@@ -29,9 +29,21 @@ struct Contract
     int ownerId = 0;
     int carId = -1;
     bool active = false;
+    int driverId = -1;
+    bool alerted = false;
+    Fix16 cruiseSpeed = Fix16(0);
+    bool cruiseAggressive = false;
+    Fix16 cruiseRunSpeed;
+    bool cruiseStayInCar = false;
+    long long nextEscapeAttemptUs = 0;
+    long long nextDriveReportUs = 0;
+    long long stuckSinceUs = 0;
+    long long blockedSinceUs = 0;
+    long long reverseUntilUs = 0;
 
     long long deadlineUs = 0;
     long long cooldownUntilUs = 0;
+    long long nextRouteRefreshUs = 0;
 };
 
 Contract gContracts[MAX_PLAYERS];
@@ -105,8 +117,234 @@ bool PlayerUsingCar(Car* car)
     return false;
 }
 
+void RestoreContractDriver(Contract& contract, Car* car)
+{
+    if (!contract.alerted)
+    {
+        return;
+    }
+
+    for (Ped* ped = gPedPool->mPool.mpPrev; ped; ped = ped->mpNext)
+    {
+        if ((int)ped->get_id() != contract.driverId)
+        {
+            continue;
+        }
+
+        ped->mRunSpeed = contract.cruiseRunSpeed;
+        ped->mBf21C.bDriveAggressively = contract.cruiseAggressive;
+        ped->mBf21C.bStayInCar = contract.cruiseStayInCar;
+
+        if (car && car->mDriver == ped && ped->mCar == car && !ped->isDead())
+        {
+            ped->ForceDoNothing();
+            ped->set_occupation(ped_ocupation_enum::driver);
+
+            if (car->mAI)
+            {
+                car->mAI->mRouteIdx = -1;
+                car->mAI->mMaxSpeed = contract.cruiseSpeed;
+            }
+
+            car->ClearAIHalted();
+        }
+
+        break;
+    }
+
+    contract.alerted = false;
+    contract.stuckSinceUs = 0;
+    contract.nextEscapeAttemptUs = 0;
+    contract.nextRouteRefreshUs = 0;
+    contract.blockedSinceUs = 0;
+    contract.reverseUntilUs = 0;
+}
+
+bool AssignEscapeDestination(Ped* driver, Car* car, Ped* owner)
+{
+    static std::mt19937 rng {std::random_device {}()};
+    std::uniform_int_distribution<int> offset(-30, 30);
+
+    const int cx = car->mCarSprite->mXy.x.ToInt();
+    const int cy = car->mCarSprite->mXy.y.ToInt();
+
+    const float px = owner->get_cam_x().ToFloat();
+    const float py = owner->get_cam_y().ToFloat();
+
+    const float currentDx = cx - px;
+    const float currentDy = cy - py;
+    const float currentDistance = currentDx * currentDx + currentDy * currentDy;
+
+    for (int attempt = 0; attempt < 128; ++attempt)
+    {
+        const int x = cx + offset(rng);
+        const int y = cy + offset(rng);
+
+        if (x < 1 || x > 254 || y < 1 || y > 254)
+        {
+            continue;
+        }
+
+        const float dx = x - px;
+        const float dy = y - py;
+
+        if (dx * dx + dy * dy < currentDistance + 144.0f)
+        {
+            continue;
+        }
+
+        const Fix16 tx = Fix16(x) + Fix16(1) / Fix16(2);
+        const Fix16 ty = Fix16(y) + Fix16(1) / Fix16(2);
+
+        const int z = gMap_0x370->FindGroundZForCoord(tx, ty).ToInt();
+
+        if (z < 1 || z > 6 || !gMap_0x370->GetBlock(x, y, z - 1) || gMap_0x370->GetBlockTypeAtCoord(x, y, z - 1) != ROAD)
+        {
+            continue;
+        }
+
+        driver->ForceDoNothing();
+
+        if (car->mAI)
+        {
+            car->mAI->mRouteIdx = -1;
+        }
+
+        driver->SetObjective(objectives_enum::goto_area_in_car_14);
+        driver->mObjectiveTargetX = tx;
+        driver->mObjectiveTargetY = ty;
+        driver->mObjectiveTargetZ = Fix16(z);
+
+        car->ClearAIHalted();
+
+        printf("gang mission: target %d escaping towards (%d,%d,%d)\n", car->mCarId, x, y, z);
+
+        return true;
+    }
+
+    return false;
+}
+void UpdateContractDriver(Contract& contract, Car* car, Ped* owner)
+{
+    Ped* driver = car->mDriver;
+
+    if (!car->mAI || !driver || driver->isDead() || (int)driver->get_id() != contract.driverId || driver->mCar != car ||
+        driver->mGameObject)
+    {
+        RestoreContractDriver(contract, car);
+        return;
+    }
+
+    const float dx = (car->mCarSprite->mXy.x - owner->get_cam_x()).ToFloat();
+    const float dy = (car->mCarSprite->mXy.y - owner->get_cam_y()).ToFloat();
+    const float dz = (car->mCarSprite->mZpos - owner->get_cam_z()).ToFloat();
+
+    const float distanceSquared = dx * dx + dy * dy;
+
+    if (!contract.alerted && distanceSquared <= 64.0f && dz * dz <= 1.0f)
+    {
+        contract.cruiseSpeed = car->mAI->mMaxSpeed;
+        contract.cruiseRunSpeed = driver->mRunSpeed;
+        contract.cruiseAggressive = driver->mBf21C.bDriveAggressively;
+        contract.cruiseStayInCar = driver->mBf21C.bStayInCar;
+        contract.alerted = true;
+
+        driver->set_occupation(ped_ocupation_enum::dummy);
+        driver->mBf21C.bDriveAggressively = true;
+        driver->mBf21C.bStayInCar = true;
+
+        printf("gang mission: target %d alerted\n", contract.carId);
+    }
+    else if (contract.alerted && distanceSquared > 900.0f)
+    {
+        RestoreContractDriver(contract, car);
+
+        printf("gang mission: target %d lost pursuer\n", contract.carId);
+    }
+
+    if (!contract.alerted)
+    {
+        return;
+    }
+
+    driver->mRunSpeed = Fix16::Max(contract.cruiseRunSpeed, Fix16(1));
+    if (GameNowUs() >= contract.nextDriveReportUs)
+    {
+        contract.nextDriveReportUs = GameNowUs() + kSecondUs;
+
+        printf("gang escape: actual=%.3f max=%.3f requested=%.3f "
+               "aggressive=%d task=%d route=%d seeking=%d\n",
+               car->GetCarLinearSpeed().ToFloat(),
+               car->mAI->mMaxSpeed.ToFloat(),
+               driver->mRunSpeed.ToFloat(),
+               (int)driver->mBf21C.bDriveAggressively,
+               car->mpChaseTask ? 1 : 0,
+               car->mAI->mRouteIdx,
+               (int)car->mAI->mSeekingRoad);
+    }
+
+    const long long now = GameNowUs();
+    if (now < contract.reverseUntilUs)
+    {
+        contract.stuckSinceUs = 0;
+        return;
+    }
+
+    if (car->GetCarLinearSpeed() < Fix16(2) / Fix16(100))
+    {
+        if (contract.stuckSinceUs == 0)
+        {
+            contract.stuckSinceUs = now;
+        }
+    }
+    else
+    {
+        contract.stuckSinceUs = 0;
+    }
+
+    const bool stuck = contract.stuckSinceUs != 0 && now - contract.stuckSinceUs >= 2 * kSecondUs;
+    const bool refreshRoute = contract.nextRouteRefreshUs != 0 && now >= contract.nextRouteRefreshUs;
+    if (car->mAI->mSeekingRoad)
+    {
+        if (stuck && now >= contract.nextEscapeAttemptUs)
+        {
+            car->mAI->mSeekingRoad = 0;
+            car->mAI->mSeekRoadTurn = 0;
+            car->mAI->mBf24.bReversing = false;
+            car->mAI->mBf24.bTurning = false;
+
+            contract.stuckSinceUs = 0;
+            contract.nextEscapeAttemptUs = now + 2 * kSecondUs;
+
+            printf("gang mission: target %d retrying road recovery\n", contract.carId);
+        }
+
+        return;
+    }
+
+    if (now >= contract.nextEscapeAttemptUs &&
+        (stuck || refreshRoute || driver->mObjective != objectives_enum::goto_area_in_car_14 ||
+         driver->mObjectiveStatus != objective_status::not_finished_0))
+    {
+        contract.nextEscapeAttemptUs = now + kSecondUs;
+
+        if (stuck)
+        {
+            printf("gang mission: target %d blocked, replanning\n", contract.carId);
+        }
+
+        if (AssignEscapeDestination(driver, car, owner))
+        {
+            contract.stuckSinceUs = 0;
+            contract.nextRouteRefreshUs = now + 25 * kSecondUs;
+        }
+    }
+}
+
 void FinishContract(Contract& contract)
 {
+    RestoreContractDriver(contract, FindContractCar(contract.carId));
+
     contract.active = false;
     contract.cooldownUntilUs = GameNowUs() + kContractCooldownUs;
 }
@@ -132,22 +370,107 @@ void RetireTarget(Contract& contract)
         return;
     }
 
-    if (!gCarManager_6C->CanAllocateCarOfKind(
-            car_kind::recycled_1))
+    if (!gCarManager_6C->CanAllocateCarOfKind(car_kind::recycled_1))
     {
         return;
     }
 
     car->ReassignCarStats(car_kind::recycled_1);
 
-    printf("gang mission: car %d returned to ordinary traffic\n",
-           contract.carId);
+    printf("gang mission: car %d returned to ordinary traffic\n", contract.carId);
 
     contract.carId = -1;
 }
 } // namespace
-std::string StartContract(int slot)
+bool IsEvadingContractCar(const Car* car)
 {
+    if (!car || !car->mDriver || !car->mpChaseTask || !GangWarfareEnabled())
+    {
+        return false;
+    }
+
+    for (const Contract& contract : gContracts)
+    {
+        if (contract.generation == GameGeneration() && contract.active && contract.alerted && contract.carId == car->mCarId &&
+            contract.driverId == (int)car->mDriver->get_id())
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+bool ShouldReverseContractCar(Car* car, bool touchingCar)
+{
+    if (!IsEvadingContractCar(car) || !car->mAI)
+    {
+        return false;
+    }
+
+    const long long now = GameNowUs();
+
+    for (Contract& contract : gContracts)
+    {
+        if (contract.generation != GameGeneration() || !contract.active || !contract.alerted || contract.carId != car->mCarId ||
+            contract.driverId != (int)car->mDriver->get_id())
+        {
+            continue;
+        }
+
+        if (car->mAI->mSeekingRoad)
+        {
+            contract.blockedSinceUs = 0;
+            contract.reverseUntilUs = 0;
+            return false;
+        }
+
+        if (now < contract.reverseUntilUs)
+        {
+            return true;
+        }
+
+        if (contract.reverseUntilUs != 0)
+        {
+            contract.reverseUntilUs = 0;
+            contract.blockedSinceUs = 0;
+            return false;
+        }
+
+        if (car->GetCarLinearSpeed() >= Fix16(2) / Fix16(100))
+        {
+            contract.blockedSinceUs = 0;
+            return false;
+        }
+
+        if (touchingCar)
+        {
+            if (contract.blockedSinceUs == 0)
+            {
+                contract.blockedSinceUs = now;
+            }
+
+            if (now - contract.blockedSinceUs >= 2 * kSecondUs)
+            {
+                contract.reverseUntilUs = now + kSecondUs;
+                contract.blockedSinceUs = 0;
+
+                printf("gang mission: target %d backing up\n", contract.carId);
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    return false;
+}
+std::string StartContract(int slot, bool* accepted)
+{
+    if (accepted)
+    {
+    *accepted = false;
+    }
     if (!GangWarfareEnabled() || !ValidSlot(slot))
     {
         return "Contracts unavailable.";
@@ -187,34 +510,85 @@ std::string StartContract(int slot)
         return "No contract vehicles available.";
     }
 
-    const int candidates[] = {car_model_enum::MERC, car_model_enum::BUICK};
+    const int candidates[] = {car_model_enum::alfa,
+                              car_model_enum::amdb4,
+                              car_model_enum::bmw,
+                              car_model_enum::BUICK,
+                              car_model_enum::DART,
+                              car_model_enum::EDSEL,
+                              car_model_enum::MERC,
+                              car_model_enum::MIURA,
+                              car_model_enum::MORGAN,
+                              car_model_enum::PICKUP,
+                              car_model_enum::TBIRD,
+                              car_model_enum::TRANCEAM};
 
-    int model = -1;
+    std::vector<int> available;
 
     for (int candidate : candidates)
     {
         if (gGtx_0x106C->does_car_exist((u8)candidate) && CarModelWrecks(candidate))
         {
-            model = candidate;
-            break;
+            available.push_back(candidate);
         }
     }
 
-    if (model < 0)
+    if (available.empty())
     {
         return "No suitable target vehicle.";
     }
 
-    u8 x = owner->get_cam_x().ToUInt8();
-    u8 y = owner->get_cam_y().ToUInt8();
-    u8 z = owner->get_cam_z().ToUInt8();
+    static std::mt19937 rng {std::random_device {}()};
 
-    if (!gPathFinder->FindNearbyTileMatchingSlopeType(ROAD, &x, &y, &z, true) || z == 0 || !gMap_0x370->GetBlock(x, y, z - 1))
+    std::uniform_int_distribution<int> modelChoice(0, (int)available.size() - 1);
+
+    const int model = available[modelChoice(rng)];
+
+    constexpr int kMinDistance = 24;
+    constexpr int kMaxDistance = 100;
+    constexpr int kSpawnAttempts = 128;
+
+    const int ownerX = owner->get_cam_x().ToInt();
+    const int ownerY = owner->get_cam_y().ToInt();
+
+    std::uniform_int_distribution<int> coordinate(1, 254);
+
+    Car* car = nullptr;
+
+    for (int attempt = 0; attempt < kSpawnAttempts; ++attempt)
     {
-        return "No suitable road for the contract.";
-    }
+        const int x = coordinate(rng);
+        const int y = coordinate(rng);
 
-    Car* car = gCarManager_6C->SpawnCarAtRoadDirection(model, x, y, z);
+        const int dx = x - ownerX;
+        const int dy = y - ownerY;
+        const int distanceSquared = dx * dx + dy * dy;
+
+        if (distanceSquared < kMinDistance * kMinDistance || distanceSquared > kMaxDistance * kMaxDistance)
+        {
+            continue;
+        }
+
+        const int z = gMap_0x370->FindGroundZForCoord(Fix16(x) + Fix16(1) / Fix16(2), Fix16(y) + Fix16(1) / Fix16(2)).ToInt();
+
+        if (z < 1 || z > 6 || !gMap_0x370->GetBlock(x, y, z - 1))
+        {
+            continue;
+        }
+
+        if (gMap_0x370->GetBlockTypeAtCoord(x, y, z - 1) != ROAD)
+        {
+            continue;
+        }
+
+        car = gCarManager_6C->SpawnCarAtRoadDirection(model, x, y, z);
+
+        if (car)
+        {
+            printf("gang mission: dispatched model %d at (%d,%d,%d)\n", model, x, y, z);
+            break;
+        }
+    }
 
     if (!car)
     {
@@ -222,6 +596,7 @@ std::string StartContract(int slot)
     }
 
     car->IncrementCarStats(car_kind::mission_car_8);
+    car->AssignRandomRemap();
 
     Ped* driver = gPedManager->AllocatePed();
 
@@ -238,17 +613,25 @@ std::string StartContract(int slot)
     driver->SpawnPedInCar(car);
 
     contract.ownerId = owner->get_id();
+    contract.driverId = driver->get_id();
+    contract.alerted = false;
     contract.carId = car->mCarId;
     contract.active = true;
     contract.deadlineUs = GameNowUs() + kContractDurationUs;
 
     printf("gang mission: slot %d accepted target car %d\n", slot, contract.carId);
 
-    return "Interception contract accepted! Reward: $10000";
+    if (accepted)
+    {
+    *accepted = true;
+    }
+
+    return "Interception contract accepted! Reward: $" + std::to_string(kContractReward);
 }
 
 std::string ContractStatus(int slot)
 {
+
     if (!ValidSlot(slot))
     {
         return "Invalid player slot.";
@@ -355,7 +738,7 @@ std::vector<ContractNotice> MaintainContracts()
 
             player->mScores.SetMoney(player->GetScore() + kContractReward);
 
-            notices.push_back({slot, "CONTRACT COMPLETE! $10000 paid."});
+            notices.push_back({slot, "CONTRACT COMPLETE! $" + std::to_string(kContractReward) + " paid."});
 
             printf("gang mission: slot %d completed contract\n", slot);
         }
@@ -367,6 +750,7 @@ std::vector<ContractNotice> MaintainContracts()
         else
         {
             car->CancelDespawn();
+            UpdateContractDriver(contract, car, owner);
         }
     }
 

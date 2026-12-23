@@ -270,6 +270,7 @@ bool GangPhoneKeys(uint32_t& local, uint32_t key);
     uint32_t mFactionKeyFrame = 0;
     uint32_t mFactionKey = 0;
     bool mGangPhoneOpen = false;
+    bool mGangPhoneContracts = false;
     bool mGangPhoneSuppressEnterExit = false;
     int mGangPhoneCursor = 0;
     uint32_t mGangPhoneKeyFrame = 0;

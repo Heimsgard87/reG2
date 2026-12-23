@@ -69,6 +69,14 @@ bool UpdateMissionWaypoint(Hud_Arrow& arrow)
         return false;
     }
 
+    if (arrow.HasNeitherTarget())
+        {
+        arrow.PortStart(-1);
+        }
+
+        arrow.SetArrowColour(4);
+        arrow.mTargets.mArrowSprtIdx = 0;
+
     if (!gWasShowingMission || arrow.HasNeitherTarget())
     {
         arrow.PortStart(-1);
