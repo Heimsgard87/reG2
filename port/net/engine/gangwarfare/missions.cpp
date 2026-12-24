@@ -14,6 +14,9 @@
 #include <cstdio>
 #include <random>
 #include "Source/CarAI.hpp"
+#include "Source/Gang.hpp"
+#include <map>
+#include <string>
 
 namespace net::engine::gangwarfare
 {
@@ -42,11 +45,24 @@ struct Contract
     long long reverseUntilUs = 0;
 
     long long deadlineUs = 0;
-    long long cooldownUntilUs = 0;
+    std::string faction;
     long long nextRouteRefreshUs = 0;
 };
 
 Contract gContracts[MAX_PLAYERS];
+std::map<std::string, long long> gFactionCooldowns;
+int gFactionCooldownGeneration = -1;
+
+long long& GetFactionCooldown(const std::string& faction)
+{
+    if (gFactionCooldownGeneration != GameGeneration())
+    {
+        gFactionCooldowns.clear();
+        gFactionCooldownGeneration = GameGeneration();
+    }
+
+    return gFactionCooldowns[faction];
+}
 
 bool ValidSlot(int slot)
 {
@@ -346,7 +362,13 @@ void FinishContract(Contract& contract)
     RestoreContractDriver(contract, FindContractCar(contract.carId));
 
     contract.active = false;
-    contract.cooldownUntilUs = GameNowUs() + kContractCooldownUs;
+
+    if (!contract.faction.empty() &&
+        contract.generation == GameGeneration())
+    {
+        GetFactionCooldown(contract.faction) =
+            GameNowUs() + kContractCooldownUs;
+    }
 }
 
 void RetireTarget(Contract& contract)
@@ -483,6 +505,12 @@ std::string StartContract(int slot, bool* accepted)
         return "You cannot accept a contract right now.";
     }
 
+    if (!owner->mpGang || !owner->mpGang->mUsed)
+{
+    return "You must join a gang first.";
+}
+
+const std::string faction(owner->mpGang->mName, 4);
     Contract& contract = GetContract(slot);
 
     if (contract.active)
@@ -495,10 +523,10 @@ std::string StartContract(int slot, bool* accepted)
         return "Previous target is being cleared.";
     }
 
-    if (GameNowUs() < contract.cooldownUntilUs)
-    {
-        return "No new contracts available yet.";
-    }
+  if (GameNowUs() < GetFactionCooldown(faction))
+{
+    return "Your gang has no new contracts yet.";
+}
 
     if (!gCarManager_6C || !gPedManager || !gPathFinder || !gMap_0x370 || !gGtx_0x106C)
     {
@@ -616,6 +644,7 @@ std::string StartContract(int slot, bool* accepted)
     contract.driverId = driver->get_id();
     contract.alerted = false;
     contract.carId = car->mCarId;
+    contract.faction = faction;
     contract.active = true;
     contract.deadlineUs = GameNowUs() + kContractDurationUs;
 

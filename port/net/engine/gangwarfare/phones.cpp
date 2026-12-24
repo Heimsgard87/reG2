@@ -20,7 +20,7 @@ namespace
 using net::engine::gangwarfare::GangRecruitmentPhone;
 GangRecruitmentPhone gGangPhones[] = {{"zaib", "Zaibatsu", 221, 71, 3, 220, 70, 3, 0, -1},
                                       {"yaku", "Yakuza", 50, 176, 2, 51, 176, 2, 180, -1},
-                                      {"loon", "Loonies", 42, 47, 2, 41, 47, 2, 0, -1}};
+                                      {"loon", "Loonies", 62, 20, 2, 63, 20, 2, 0, -1}};
 
 int gGangPhoneGeneration = -1;
 struct GangPhoneTouch

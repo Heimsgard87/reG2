@@ -62,6 +62,9 @@
 #include "../port/src/saves.hpp"
 #include "../port/src/net_hooks.hpp" // a network client's level start (gPortScriptCommandRuns)
 #endif
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 // Back to force inline
 #define INLINE_MODE __forceinline
 
@@ -490,6 +493,17 @@ void ScriptThread::Handle_PLAYER_PED(SCR_PLAYER_PED* pCmd)
 MATCH_FUNC(0x503bc0)
 void ScriptThread::SCRCMD_CAR_DECSET(SCR_CAR_DATA_DEC* pCmd, SCR_POINTER* pPointer)
 {
+    s32 model = pCmd->mCarId;
+
+#if defined(GTA2_NET_PLAY)
+if (net::engine::GangWarfareEnabled() &&
+    model == car_model_enum::TANK &&
+    pCmd->mTrailerId == -1 &&
+    gGtx_0x106C->does_car_exist((u8)car_model_enum::VAN))
+{
+    model = car_model_enum::VAN;
+}
+#endif
     if (pCmd->mPos.z == kFp255) //  255.0
     {
         pCmd->mPos.z =
@@ -504,7 +518,7 @@ void ScriptThread::SCRCMD_CAR_DECSET(SCR_CAR_DATA_DEC* pCmd, SCR_POINTER* pPoint
                                                                 pCmd->mPos.y,
                                                                 pCmd->mPos.z,
                                                                 rotation,
-                                                                pCmd->mCarId);
+                                                                model);
     }
     else if (pCmd->mTrailerId == -2) //  Mini car
     {
@@ -566,9 +580,13 @@ void ScriptThread::SCRCMD_CAR_DECSET(SCR_CAR_DATA_DEC* pCmd, SCR_POINTER* pPoint
     }
     if (pPointer->mCar != NULL)
     {
-        if (pCmd->mRemap != -1)
+        if (pCmd->mRemap != -1 && model == pCmd->mCarId)
         {
             pPointer->mCar->SetCarRemap(static_cast<u8>(pCmd->mRemap));
+        }
+        else if (model != pCmd->mCarId)
+        {
+            pPointer->mCar->SetCarRemap(5);
         }
 
         Car* pCar = pPointer->mCar;

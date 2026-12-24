@@ -14,6 +14,8 @@
 #include "port/src/net_hooks.hpp"
 #include <stdio.h>
 #include <string>
+#include "Source/Gang.hpp"
+#include <cstring>
 
 namespace
 {
@@ -58,7 +60,7 @@ bool SlotBlock(const std::vector<gmp_map_zone*>& zones, int first, int slot, s32
     std::vector<net::SpawnZone> rects;
     for (gmp_map_zone* zone : zones)
     {
-        rects.push_back(net::SpawnZone{zone->mX, zone->mY, zone->mW, zone->mH});
+        rects.push_back(net::SpawnZone {zone->mX, zone->mY, zone->mW, zone->mH});
     }
     int bx = 0, by = 0, bz = 0;
     if (!net::SpawnBlock(rects, first, slot, MapGround(), &bx, &by, &bz))
@@ -92,9 +94,10 @@ std::vector<net::SpawnPlace> OtherPlayers(int slot)
     {
         const Player* p = gGame_0x40->mPlayers[i];
         float px = 0, py = 0;
-        if (i != slot && p && p->mInUse && p->mPlayerPed && (!p->mPlayerPed->isDead() || p->mWastedOrBusted) && net::engine::PlayerPosition(i, &px, &py))
+        if (i != slot && p && p->mInUse && p->mPlayerPed && (!p->mPlayerPed->isDead() || p->mWastedOrBusted) &&
+            net::engine::PlayerPosition(i, &px, &py))
         {
-            others.push_back(net::SpawnPlace{px, py});
+            others.push_back(net::SpawnPlace {px, py});
         }
     }
     return others;
@@ -107,9 +110,23 @@ bool StartBlock(Ped* ped, gmp_map_zone* zone, s32* x, s32* y, s32* z)
     const int slot = SlotOf(NULL, ped);
 
     // Gang Warfare: respect the selected faction restart zone.
-    if (net::engine::GangWarfareEnabled() &&
-        slot >= 0 && ped && ped->mpGang && zone)
+    if (net::engine::GangWarfareEnabled() && slot >= 0 && ped && ped->mpGang && zone)
     {
+        // Relocate the Downtown Loonies restart area.
+        if (std::memcmp(ped->mpGang->mName, "loon", 4) == 0 && zone->ContainsPoint(40, 44))
+        {
+            int bx = 0, by = 0, bz = 0;
+            int groundZ = 0;
+
+            if (MapGround().Ground(65, 18, &groundZ) && groundZ == 1 &&
+                net::SpawnBlock({net::SpawnZone {64, 17, 3, 3}}, 0, slot, MapGround(), &bx, &by, &bz) && bz == 1)
+            {
+                *x = bx;
+                *y = by;
+                *z = bz;
+                return true;
+            }
+        }
         if (SlotBlock({zone}, 0, slot, x, y, z))
         {
             return true;
@@ -124,7 +141,7 @@ bool StartBlock(Ped* ped, gmp_map_zone* zone, s32* x, s32* y, s32* z)
             std::vector<net::SpawnZone> rects;
             for (gmp_map_zone* r : zones)
             {
-                rects.push_back(net::SpawnZone{r->mX, r->mY, r->mW, r->mH});
+                rects.push_back(net::SpawnZone {r->mX, r->mY, r->mW, r->mH});
             }
             return SlotBlock(zones, net::SafeZone(rects, (int)i, OtherPlayers(slot)), slot, x, y, z);
         }
@@ -182,7 +199,12 @@ void ExtraPlayerPeds()
         {
             const Ped* ped = gGame_0x40->mPlayers[i]->mPlayerPed;
             char one[48];
-            snprintf(one, sizeof(one), " %d:%.1f,%.1f/%d", (int)i, ped ? ped->get_cam_x().ToFloat() : -1.0f, ped ? ped->get_cam_y().ToFloat() : -1.0f,
+            snprintf(one,
+                     sizeof(one),
+                     " %d:%.1f,%.1f/%d",
+                     (int)i,
+                     ped ? ped->get_cam_x().ToFloat() : -1.0f,
+                     ped ? ped->get_cam_y().ToFloat() : -1.0f,
                      ped ? (int)(u8)ped->mRemap : -1);
             starts += one;
         }
