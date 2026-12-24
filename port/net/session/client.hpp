@@ -273,6 +273,8 @@ bool GangPhoneKeys(uint32_t& local, uint32_t key);
     bool mGangPhoneContracts = false;
     bool mGangPhoneSuppressEnterExit = false;
     int mGangPhoneCursor = 0;
+    uint32_t mGangScores[3] = {};
+    bool mGangScoresReceived = false;
     uint32_t mGangPhoneKeyFrame = 0;
     uint32_t mGangPhoneKey = 0;
     std::string mLeftWhy;

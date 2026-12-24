@@ -1079,6 +1079,27 @@ void net::Client::HandleEvents(const std::vector<TransportEvent>& events)
                 }
             }
         }
+                else if (type == kMsgGangScores)
+        {
+            const uint32_t zaibatsu = r.Bits(32);
+            const uint32_t yakuza = r.Bits(32);
+            const uint32_t loonies = r.Bits(32);
+
+            if (!r.Overflow() &&
+                r.BitsLeft() == 0 &&
+                mConnected &&
+                !mReplay)
+            {
+                mGangScores[0] = zaibatsu;
+                mGangScores[1] = yakuza;
+                mGangScores[2] = loonies;
+
+                mGangScoresReceived = true;
+
+                printf("gang scores: Z=%u Y=%u L=%u\n",
+                       zaibatsu, yakuza, loonies);
+            }
+        }
         else if (type == kMsgGangMissionBrief)
 {
     std::string id;
@@ -1524,6 +1545,7 @@ void net::Client::Rejoined(const Welcome& welcome)
     mToken = welcome.token; // a new one if the server had forgotten us
     mConfig.name = welcome.name;
     mConnected = true;
+    mGangScoresReceived = false;
     mSynced = false;
     mNewSnapshot = false;
     mLatestTick = 0;
@@ -2347,6 +2369,26 @@ void net::Client::ShowRound()
 }
 
 engine::SetGangPowerHud(gangPower, gangIcon);
+const bool showGangScores =
+    mConnected &&
+    !mReplay &&
+    !mLeft &&
+    mGangScoresReceived &&
+    engine::GangWarfareEnabled() &&
+    !engine::MapChangePending() &&
+    engine::CurrentRound().phase == kPhasePlaying;
+
+const int gangScoreIcons[3] =
+{
+    kFactionMenuChoices[0].icon,
+    kFactionMenuChoices[1].icon,
+    kFactionMenuChoices[2].icon
+};
+
+engine::SetGangScoreHud(
+    showGangScores,
+    mGangScores,
+    gangScoreIcons);
 if (mConnected && !mReplay && !mLeft &&
     engine::CurrentRound().phase == kPhasePlaying)
 {

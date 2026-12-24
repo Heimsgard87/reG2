@@ -135,6 +135,7 @@ class Server
     void RunGangRecruitment();
     void TryGangRecruitment(int slot, bool notify);
     void OnGangFrag(int killer, int victim);
+    void SendGangScores(int slot = -1);
     void OnCommand(int slot, BitReader& r);
     void ReportSent(int slot, const std::string& text);
     void Carry(const RoundActions& actions);

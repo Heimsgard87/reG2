@@ -63,6 +63,11 @@ bool gFactionMenuIsPhone = false;
 bool gFactionMenuIsContracts = false;
 int gGangPowerLevel = -1;
 int gGangPowerIcon = -1;
+bool gGangScoresVisible = false;
+
+uint32_t gGangScores[3] = {};
+
+int gGangScoreIcons[3] = {-1, -1, -1};
 struct ChatLine
 {
     std::vector<wchar_t> text;
@@ -131,6 +136,24 @@ void net::engine::SetGangPowerHud(int power, int icon)
 {
     gGangPowerLevel = power;
     gGangPowerIcon = icon;
+}
+void net::engine::SetGangScoreHud(
+    bool visible,
+    const uint32_t scores[3],
+    const int icons[3])
+{
+    gGangScoresVisible = visible;
+
+    if (!visible)
+    {
+        return;
+    }
+
+    for (int i = 0; i < 3; i++)
+    {
+        gGangScores[i] = scores[i];
+        gGangScoreIcons[i] = icons[i];
+    }
 }
 void net::engine::SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
@@ -334,6 +357,72 @@ void DrawGangPowerHud()
             meterY + segmentHeight - 1,
             i < gGangPowerLevel ? active : inactive);
     }
+#endif
+}
+void DrawGangScoreHud()
+{
+#if defined(GTA2_PORT_SDL)
+
+    if (!gGangScoresVisible ||
+        !net::engine::GangWarfareEnabled())
+    {
+        return;
+    }
+    
+        // Give native vehicle and district nameplates priority.
+    if (gHud_2B00 &&
+        (gHud_2B00->mCarName.mDisplayTime ||
+         gHud_2B00->mZoneName.mTimer))
+    {
+        return;
+    }
+
+    // Native HUD uses a 640x480 reference layout.
+    constexpr s32 centreX = 320;
+    constexpr s32 iconY = 22;
+
+    constexpr s32 spacing = 64;
+    constexpr s32 numberOffsetX = 15;
+    constexpr s32 numberOffsetY = -8;
+
+    constexpr s32 firstIconX =
+        centreX - spacing - 16;
+
+    for (int i = 0; i < 3; i++)
+    {
+        if (gGangScoreIcons[i] < 0)
+        {
+            continue;
+        }
+
+        const s32 iconX =
+            firstIconX + i * spacing;
+
+        // Existing native faction portrait.
+        DrawFigureScaled(
+            sprite_types_enum::user_6,
+            gGangScoreIcons[i],
+            iconX,
+            iconY,
+            Ang16(0),
+            palette_types_enum::sprites_2,
+            0, 0, 0);
+
+        // Current faction score.
+        wchar_t scoreText[16];
+
+        Widen(
+            std::to_string(gGangScores[i]),
+            scoreText,
+            sizeof(scoreText) / sizeof(scoreText[0]));
+
+        DrawStringScaled(
+            scoreText,
+            iconX + numberOffsetX,
+            iconY + numberOffsetY,
+            gStyleTextFont);
+    }
+
 #endif
 }
 s32 DrawFactionMenu(s32 w, s32 y, s32 lineHeight)
@@ -565,9 +654,10 @@ void net::engine::DrawOverlay()
     {
         panelY = DrawFactionMenu(w, panelY, kLine);
     }
-    if (!board && !factionMenu && !MenuOpen())
+        if (!board && !factionMenu && !MenuOpen())
     {
         DrawGangPowerHud();
+        DrawGangScoreHud();
     }
 
     for (size_t i = 0;

@@ -527,12 +527,24 @@ void net::Server::OnHello(uint32_t peer, BitReader& r)
             Notice(-1, name + (back >= 0 ? " is back" : " joined"), slot);
         }
     }
-    if (w.ByteCount()) // a second hello from a client already in: nothing to say
+        if (w.ByteCount()) // a second hello from a client already in: nothing to say
     {
         mTransport->Send(peer, kChannelReliable, w.Data().data(), w.ByteCount(), true);
+
         if (refused)
         {
-            mTransport->Disconnect(peer); // once the reject is through: a refused connection keeps no peer of the host's
+            mTransport->Disconnect(peer);
+        }
+        else if (mConfig.game.gangWarfare)
+        {
+            for (size_t i = 0; i < mSlots.size(); i++)
+            {
+                if (mSlots[i].used && mSlots[i].peer == peer)
+                {
+                    SendGangScores((int)i);
+                    break;
+                }
+            }
         }
     }
 }
@@ -901,6 +913,7 @@ void net::Server::StartGameOnce()
     if (mConfig.game.gangWarfare)
     {
         mGangScores.clear();
+        SendGangScores();
 
         engine::LogGangRestartZones();
         for (const GangChoice& choice : kGangChoices)
@@ -1254,9 +1267,11 @@ void net::Server::Carry(const RoundActions& actions)
     {
         Notice(n.first, n.second);
     }
-        if (actions.newRound)
+            if (actions.newRound)
     {
         mGangScores.clear();
+        SendGangScores();
+
         engine::NewRound();
     }
     if (actions.kick >= 0)
@@ -1878,6 +1893,43 @@ void net::Server::MaintainGangFactions()
         }
     }
 }
+void net::Server::SendGangScores(int slot)
+{
+    if (!mConfig.game.gangWarfare)
+    {
+        return;
+    }
+
+    BitWriter w;
+
+    w.Bits(kMsgGangScores, 8);
+
+    w.Bits(mGangScores["zaibatsu"], 32);
+    w.Bits(mGangScores["yakuza"], 32);
+    w.Bits(mGangScores["loonies"], 32);
+
+    for (size_t i = 0; i < mSlots.size(); i++)
+    {
+        const Slot& s = mSlots[i];
+
+        if (!s.used || s.peer == kArenaPeer)
+        {
+            continue;
+        }
+
+        if (slot >= 0 && slot != (int)i)
+        {
+            continue;
+        }
+
+        mTransport->Send(
+            s.peer,
+            kChannelReliable,
+            w.Data().data(),
+            w.ByteCount(),
+            true);
+    }
+}
 void net::Server::OnGangFrag(int killer, int victim)
 {
     if (!mStarted ||
@@ -1908,10 +1960,12 @@ void net::Server::OnGangFrag(int killer, int victim)
         return;
     }
 
-    int score = ++mGangScores[killerGang];
+        int score = ++mGangScores[killerGang];
 
     printf("gang score: %s now has %d points\n",
            killerGang.c_str(), score);
+
+    SendGangScores();
 }
 void net::Server::TryGangRecruitment(int slot, bool notify)
 {

@@ -300,6 +300,10 @@ void SetNetPanel(const std::vector<std::string>& lines);
 // One line drawn large in the middle of the frame (the game's message font) until changed; empty: none
 
 void SetGangPowerHud(int power, int icon);
+void SetGangScoreHud(
+    bool visible,
+    const uint32_t scores[3],
+    const int icons[3]);
 struct FactionMenuRow
 {
     std::string name;
