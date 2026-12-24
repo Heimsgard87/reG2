@@ -86,10 +86,17 @@ void net::engine::ShowHudMessage(const char* text)
 void net::engine::ShowGangMissionBrief(const std::string& id)
 {
     if (gHud_2B00 && GangWarfareEnabled() &&
-        (id == "gwintz" || id == "gwinty" ||
-         id == "gwintl" || id == "gwintn"))
-    {
-        gGangMissionBrief.emplace();
+    (id == "gwintz" || id == "gwinty" ||
+     id == "gwintl" || id == "gwintn" ||
+     id == "gwcmpz" || id == "gwcmpy" ||
+     id == "gwcmpl" || id == "gwcmpn" ||
+     id == "gwrecz" || id == "gwrecy" ||
+     id == "gwrecl" || id == "gwpatz" ||
+     id == "gwpaty" || id == "gwpatl" ||
+     id == "gwvanz" || id == "gwvany" ||
+     id == "gwvanl"))
+{
+    gGangMissionBrief.emplace();
 
         gGangMissionBrief->SetHudBrief(
             hud_brief_priority::now_3, id.c_str());

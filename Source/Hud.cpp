@@ -2270,7 +2270,71 @@ size_t Hud_Brief::FormatCurrentBrief()
             mFaceIdx = 8;
             text = L"Destroy the target vehicle. Eliminating the driver alone won't complete the job.";
         }
-
+else if (strcmp(id, "gwcmpz") == 0)
+{
+    mFaceIdx = 3;
+    text = L"Excellent work. Evidence destroyed. Payment transferred.";
+}
+else if (strcmp(id, "gwcmpy") == 0)
+{
+    mFaceIdx = 2;
+    text = L"You have served us well. Your loyalty is rewarded.";
+}
+else if (strcmp(id, "gwcmpl") == 0)
+{
+    mFaceIdx = 1;
+    text = L"We heard the bang from here! HAHAHA! Check your pockets!";
+}
+else if (strcmp(id, "gwcmpn") == 0)
+{
+    mFaceIdx = 8;
+    text = L"Contract complete. Payment transferred.";
+}
+else if (strcmp(id, "gwrecz") == 0)
+{
+    mFaceIdx = 3;
+    text = L"Our people are on their way. Put them to good use.";
+}
+else if (strcmp(id, "gwpatz") == 0)
+{
+    mFaceIdx = 3;
+    text = L"The streets are our business. A patrol is underway.";
+}
+else if (strcmp(id, "gwvanz") == 0)
+{
+    mFaceIdx = 3;
+    text = L"Reinforcements dispatched. Make the investment count.";
+}
+else if (strcmp(id, "gwrecy") == 0)
+{
+    mFaceIdx = 2;
+    text = L"Our brothers will stand beside you. Do not disappoint them.";
+}
+else if (strcmp(id, "gwpaty") == 0)
+{
+    mFaceIdx = 2;
+    text = L"Our presence will be felt on these streets.";
+}
+else if (strcmp(id, "gwvany") == 0)
+{
+    mFaceIdx = 2;
+    text = L"Reinforcements are on their way. Bring honour to our family.";
+}
+else if (strcmp(id, "gwrecl") == 0)
+{
+    mFaceIdx = 1;
+    text = L"Fresh out of the padded room! They're all yours!";
+}
+else if (strcmp(id, "gwpatl") == 0)
+{
+    mFaceIdx = 1;
+    text = L"The lunatics are loose! HAHAHA!";
+}
+else if (strcmp(id, "gwvanl") == 0)
+{
+    mFaceIdx = 1;
+    text = L"EVERYBODY OUT OF THE BIN! WE'RE GOING FOR A DRIVE!";
+}
         if (text)
         {
             mNumLines = gText_0x14->InsertLineBreaksAndGetNumLines(

@@ -63,9 +63,11 @@ class Server
         bool hornWasActive = false;
         bool gangPhoneOffered = false;
         bool missionPhoneOffered = false;
+        bool missionPhoneWasNearby = false;
+            uint32_t lastMissionPhoneCloseTick = 0;
         bool gangMissionArrowSent = false;
         bool gangRecruitAttempted = false;
-uint32_t lastGangRecruitTick = 0;
+            uint32_t lastGangRecruitTick = 0;
         bool bot = false; // a bot client's (its hello): it plays but doesn't vote; kept with the name of one that left
         uint32_t token = 0; // the welcome's: a reconnect shows it to have this slot back as it was
         uint32_t joined = 0; // mJoins at its welcome

@@ -1770,6 +1770,37 @@ Fix16 __stdcall MaxAbsDistance_4614E0(Fix16& x1, Fix16& y1, PORT_CONST Fix16& x2
 // calls 0x465D00) and into IsThreatToSearchingPed (search mode 1), so it has to be defined
 // before them. 0x465D00 is the out-of-line copy. IsInvisibleOnFoot_433DA0 is called here (not written
 // out as in the copy): 4661F0's nested budget (42) sends it out of line, 45D000's (71) inlines it.
+#if defined(GTA2_NET_PLAY)
+static bool IsPolicePursuingSquadLeader(Ped* follower, Ped* police)
+{
+    Ped* leader = follower->mPedGroup
+        ? follower->mPedGroup->mPedLeader
+        : nullptr;
+
+    if (!leader || leader == follower ||
+        !leader->is_player() || leader->isDead() ||
+        leader->mpGang != follower->mpGang)
+    {
+        return false;
+    }
+
+    if (police->get_objective_target_ped() != leader)
+    {
+        return false;
+    }
+
+    switch (police->get_objective())
+    {
+        case objectives_enum::chase_char_in_car_52:
+        case objectives_enum::kill_char_on_foot_20:
+        case objectives_enum::pull_driver_out_32:
+            return true;
+
+        default:
+            return false;
+    }
+}
+#endif
 inline bool Ped::IsPedAThreat_Inline_465D00(Ped* pTargetPed)
 {
     char_type bThisIsActivePlayer = 0;
@@ -1864,25 +1895,33 @@ inline bool Ped::IsPedAThreat_Inline_465D00(Ped* pTargetPed)
                 return true;
             }
 
-            if (pMyGang->mHasHighRespect)
+            if (pMyGang->mHasHighRespect
+#if defined(GTA2_NET_PLAY)
+    || (net::engine::GangWarfareEnabled() && !is_player())
+#endif
+)
+{
+    switch (pTargetPed->mOccupation)
+    {
+        case ped_ocupation_enum::police:
+        case ped_ocupation_enum::swat:
+        case ped_ocupation_enum::fbi:
+        case ped_ocupation_enum::army_army:
+        case ped_ocupation_enum::walking_guard_29:
+        case ped_ocupation_enum::walking_swat_guard_30:
+        case ped_ocupation_enum::walking_army_guard_31:
+#if defined(GTA2_NET_PLAY)
+            if (net::engine::GangWarfareEnabled() && !is_player())
             {
-                switch (pTargetPed->mOccupation)
-                {
-                    case ped_ocupation_enum::police:
-                    case ped_ocupation_enum::swat:
-                    case ped_ocupation_enum::fbi:
-                    case ped_ocupation_enum::army_army:
-                    case ped_ocupation_enum::walking_guard_29:
-                    case ped_ocupation_enum::walking_swat_guard_30:
-                    case ped_ocupation_enum::walking_army_guard_31:
-                    case ped_ocupation_enum::roadblock_cop_37:
-                        return true;
-                    default:
-                        break;
-                }
+                return IsPolicePursuingSquadLeader(this, pTargetPed);
             }
+#endif
+            return true;
 
-            if (pTargetPed->GetAttacking())
+        default:
+            break;
+    }
+}
             {
                 if (!pTargetPed->IsActivePlayerPed() && pTargetPed->mOccupation != ped_ocupation_enum::empty)
                 {
@@ -6121,7 +6160,34 @@ bool Ped::IsPedAThreat(Ped* pTargetPed)
                 return true;
             }
 
-            if (pMyGang->mHasHighRespect)
+            if (pMyGang->mHasHighRespect
+            #if defined(GTA2_NET_PLAY)
+                || net::engine::GangWarfareEnabled()
+            #endif
+            )
+            {
+                switch (pTargetPed->mOccupation)
+                {
+                        case ped_ocupation_enum::police:
+                        case ped_ocupation_enum::swat:
+                        case ped_ocupation_enum::fbi:
+                        case ped_ocupation_enum::army_army:
+                        case ped_ocupation_enum::walking_guard_29:
+                        case ped_ocupation_enum::walking_swat_guard_30:
+                        case ped_ocupation_enum::walking_army_guard_31:
+                        case ped_ocupation_enum::roadblock_cop_37:
+                #if defined(GTA2_NET_PLAY)
+                            if (net::engine::GangWarfareEnabled())
+                            {
+                                return IsPolicePursuingSquadLeader(this, pTargetPed);
+                            }
+                #endif
+                            return true;
+
+                        default:
+                            break;
+                    }
+                }
             {
                 switch (pTargetPed->mOccupation)
                 {
@@ -9223,6 +9289,15 @@ void Ped::CheckFollowTargetPedStillValid()
 MATCH_FUNC(0x46ac20)
 void Ped::FollowTargetStateMachine()
 {
+#if defined(GTA2_NET_PLAY)
+    // A follower may still be inside a vehicle
+    // while its leader has already exited.
+    if (net::engine::GangWarfareEnabled() && !mGameObject)
+    {
+        return;
+    }
+#endif
+
     bool bTargetOrLeaderMoving = false;
     if (mInternalTargetPed->isDead() || !mInternalTargetPed->IsActive())
     {

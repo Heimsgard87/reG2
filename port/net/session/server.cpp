@@ -1482,19 +1482,56 @@ if (accepted && s.used && s.peer != kArenaPeer)
 }
 
         bool available = false;
+bool purchased = false;
 
-        const std::string message =
-            engine::UseGangPhone(
-                slot, action, &available);
+const std::string message =
+    engine::UseGangPhone(
+        slot, action, &available, &purchased);
 
-        if (text == "/phone" && available)
-        {
-            SendGangPhoneMenu(slot, true);
-        }
-            else if (!message.empty())
-        {
-            Notice(slot, message);
-        }
+if (text == "/phone" && available)
+{
+    SendGangPhoneMenu(slot, true);
+}
+else if (!message.empty())
+{
+    Notice(slot, message);
+}
+
+Slot& phoneSlot = mSlots[slot];
+
+if (purchased && phoneSlot.used &&
+    phoneSlot.peer != kArenaPeer)
+{
+    std::string brief;
+
+    if (action == engine::GangPhoneAction::Recruit)
+        brief = "gwrec";
+    else if (action == engine::GangPhoneAction::DispatchPatrolCar)
+        brief = "gwpat";
+    else if (action == engine::GangPhoneAction::DispatchVan)
+        brief = "gwvan";
+
+    const char* suffix = nullptr;
+
+    if (phoneSlot.gangAffiliation == "zaibatsu")
+        suffix = "z";
+    else if (phoneSlot.gangAffiliation == "yakuza")
+        suffix = "y";
+    else if (phoneSlot.gangAffiliation == "loonies")
+        suffix = "l";
+
+    if (!brief.empty() && suffix)
+    {
+        brief += suffix;
+
+        BitWriter w;
+        WriteText(w, kMsgGangMissionBrief, brief.c_str());
+
+        mTransport->Send(
+            phoneSlot.peer, kChannelReliable,
+            w.Data().data(), w.ByteCount(), true);
+    }
+}
     }
 
     return;
@@ -1955,14 +1992,27 @@ void net::Server::RunGangRecruitment()
             servicesAllowed &&
             engine::gangwarfare::MissionPhoneNearby((int)i);
 
-        if (missionNearby && !s.missionPhoneOffered)
-        {
-            SendGangPhoneMenu((int)i, true, true);
-        }
-        else if (!missionNearby && s.missionPhoneOffered)
-        {
-            SendGangPhoneMenu((int)i, false);
-        }
+        const uint32_t tickMs =
+    mConfig.game.tickMs > 0 ? mConfig.game.tickMs : 33;
+
+const uint32_t reopenDelay = (3000 + tickMs - 1) / tickMs;
+
+const bool canReopen =
+    s.lastMissionPhoneCloseTick == 0 ||
+    mTick - s.lastMissionPhoneCloseTick >= reopenDelay;
+
+if (missionNearby && !s.missionPhoneWasNearby &&
+    !s.missionPhoneOffered && canReopen)
+{
+    SendGangPhoneMenu((int)i, true, true);
+}
+else if (!missionNearby && s.missionPhoneOffered)
+{
+    SendGangPhoneMenu((int)i, false);
+    s.lastMissionPhoneCloseTick = mTick;
+}
+
+s.missionPhoneWasNearby = missionNearby;
 
         if (!missionNearby && (phoneId >= 0 || s.gangPhoneOffered))
         {
@@ -2045,10 +2095,21 @@ if (mConfig.game.gangWarfare &&
     engine::MaintainGangTestCars();
 
     for (const auto& notice :
-         engine::gangwarfare::MaintainContracts())
+     engine::gangwarfare::MaintainContracts())
+{
+    Notice(notice.slot, notice.text);
+
+    Slot& s = mSlots[notice.slot];
+
+    if (!notice.briefId.empty() && s.used && s.peer != kArenaPeer)
     {
-        Notice(notice.slot, notice.text);
+        BitWriter w;
+        WriteText(w, kMsgGangMissionBrief, notice.briefId);
+
+        mTransport->Send(s.peer, kChannelReliable,
+                         w.Data().data(), w.ByteCount(), true);
     }
+}
 
     SendGangMissionTargets();
 }

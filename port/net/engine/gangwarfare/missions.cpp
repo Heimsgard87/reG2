@@ -363,11 +363,9 @@ void FinishContract(Contract& contract)
 
     contract.active = false;
 
-    if (!contract.faction.empty() &&
-        contract.generation == GameGeneration())
+    if (!contract.faction.empty() && contract.generation == GameGeneration())
     {
-        GetFactionCooldown(contract.faction) =
-            GameNowUs() + kContractCooldownUs;
+        GetFactionCooldown(contract.faction) = GameNowUs() + kContractCooldownUs;
     }
 }
 
@@ -491,7 +489,7 @@ std::string StartContract(int slot, bool* accepted)
 {
     if (accepted)
     {
-    *accepted = false;
+        *accepted = false;
     }
     if (!GangWarfareEnabled() || !ValidSlot(slot))
     {
@@ -506,11 +504,11 @@ std::string StartContract(int slot, bool* accepted)
     }
 
     if (!owner->mpGang || !owner->mpGang->mUsed)
-{
-    return "You must join a gang first.";
-}
+    {
+        return "You must join a gang first.";
+    }
 
-const std::string faction(owner->mpGang->mName, 4);
+    const std::string faction(owner->mpGang->mName, 4);
     Contract& contract = GetContract(slot);
 
     if (contract.active)
@@ -523,10 +521,10 @@ const std::string faction(owner->mpGang->mName, 4);
         return "Previous target is being cleared.";
     }
 
-  if (GameNowUs() < GetFactionCooldown(faction))
-{
-    return "Your gang has no new contracts yet.";
-}
+    if (GameNowUs() < GetFactionCooldown(faction))
+    {
+        return "Your gang has no new contracts yet.";
+    }
 
     if (!gCarManager_6C || !gPedManager || !gPathFinder || !gMap_0x370 || !gGtx_0x106C)
     {
@@ -652,7 +650,7 @@ const std::string faction(owner->mpGang->mName, 4);
 
     if (accepted)
     {
-    *accepted = true;
+        *accepted = true;
     }
 
     return "Interception contract accepted! Reward: $" + std::to_string(kContractReward);
@@ -767,7 +765,22 @@ std::vector<ContractNotice> MaintainContracts()
 
             player->mScores.SetMoney(player->GetScore() + kContractReward);
 
-            notices.push_back({slot, "CONTRACT COMPLETE! $" + std::to_string(kContractReward) + " paid."});
+            const char* brief = "gwcmpn";
+
+            if (contract.faction == "zaib")
+            {
+                brief = "gwcmpz";
+            }
+            else if (contract.faction == "yaku")
+            {
+                brief = "gwcmpy";
+            }
+            else if (contract.faction == "loon")
+            {
+                brief = "gwcmpl";
+            }
+
+            notices.push_back({slot, "CONTRACT COMPLETE! $" + std::to_string(kContractReward) + " paid.", brief});
 
             printf("gang mission: slot %d completed contract\n", slot);
         }

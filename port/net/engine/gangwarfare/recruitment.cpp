@@ -138,8 +138,14 @@ void net::engine::gangwarfare::ResetGangRecruitmentRosters()
     }
 }
 
-std::string net::engine::RecruitPlayerGangFromPhone(int slot, int phoneId)
+std::string net::engine::RecruitPlayerGangFromPhone(
+    int slot, int phoneId, bool* purchased)
 {
+    if (purchased)
+    {
+        *purchased = false;
+    }
+
     if (!GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
     {
         return {};
@@ -238,6 +244,10 @@ std::string net::engine::RecruitPlayerGangFromPhone(int slot, int phoneId)
         return "Reinforcements unavailable. Try again shortly.";
     }
 
+    if (purchased)
+{
+    *purchased = true;
+}
     const int cost = spawned * kGangPhoneRecruitCost;
 
     return std::string(station->displayName) + " reinforcement dispatched. Paid $" + std::to_string(cost);

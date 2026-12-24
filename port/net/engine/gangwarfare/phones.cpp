@@ -132,8 +132,14 @@ int net::engine::ConsumeGangPhoneTouch(int slot)
     return touch.phoneId;
 }
 
-std::string net::engine::UseGangPhone(int slot, GangPhoneAction action, bool* available)
+std::string net::engine::UseGangPhone(
+    int slot, GangPhoneAction action, bool* available, bool* purchased)
 {
+    if (purchased)
+    {
+        *purchased = false;
+    }
+
     if (available)
     {
         *available = false;
@@ -194,7 +200,8 @@ std::string net::engine::UseGangPhone(int slot, GangPhoneAction action, bool* av
     }
     if (action == GangPhoneAction::Recruit)
     {
-        return RecruitPlayerGangFromPhone(slot, station->objectId);
+        return RecruitPlayerGangFromPhone(
+            slot, station->objectId, purchased);
     }
     if (action == GangPhoneAction::DispatchVan || action == GangPhoneAction::DispatchPatrolCar)
     {
@@ -223,6 +230,10 @@ std::string net::engine::UseGangPhone(int slot, GangPhoneAction action, bool* av
         const int cost = fullCost * crewCount / expectedCrew;
 
         player->mScores.SetMoney(player->GetScore() - cost);
+        if (purchased)
+{
+    *purchased = true;
+}
 
         printf("gang phone: %s slot %d dispatched %s, "
                "crew %d, paid $%d\n",

@@ -592,7 +592,14 @@ if (net::engine::GangWarfareEnabled() &&
         Car* pCar = pPointer->mCar;
         pCar->SetDriverPedType(ped_type::script_created_5);
 
-        pPointer->mCar->LockoutThiefUnlessPermanent();
+        if (model != pCmd->mCarId)
+        {
+            pCar->UnlockUnlessPermanent();
+        }
+        else
+        {
+    pCar->LockoutThiefUnlessPermanent();
+}
         pPointer->mCar->IncrementCarStats(car_kind::mission_car_8);
         pPointer->mCar->mCarSprite->ResolveCollisionWithCarPedOrObject();
 

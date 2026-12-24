@@ -11,6 +11,7 @@ struct ContractNotice
 {
     int slot;
     std::string text;
+    std::string briefId;
 };
 
 std::string StartContract(int slot, bool* accepted = nullptr);

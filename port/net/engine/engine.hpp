@@ -82,11 +82,16 @@ constexpr int kGangPhoneVanCost = 1000;
 constexpr int kGangPhonePatrolCost = 500;
 
 std::string UseGangPhone(
-    int slot, GangPhoneAction action,
-    bool* available = nullptr);
+    int slot,
+    GangPhoneAction action,
+    bool* available = nullptr,
+    bool* purchased = nullptr);
+
 int GangPowerForSlot(int slot);
 int PlayerGangPower(const EntityState& e);
-std::string RecruitPlayerGangFromPhone(int slot, int phoneId);
+
+std::string RecruitPlayerGangFromPhone(
+    int slot, int phoneId, bool* purchased = nullptr);
 // Once per network frame, before drawing (NetPlay::SendToAll): a server's after the tick, a client's before it
 typedef void (*FrameHook)(void* user);
 void SetFrameHook(FrameHook hook, void* user);
