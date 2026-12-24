@@ -40,9 +40,19 @@ struct Contract
     bool cruiseStayInCar = false;
     long long nextEscapeAttemptUs = 0;
     long long nextDriveReportUs = 0;
-    long long stuckSinceUs = 0;
+    // Escape progress monitoring.
+    long long progressSinceUs = 0;
+    long long nextStuckRecoveryUs = 0;
+
+    float progressX = 0.0f;
+    float progressY = 0.0f;
     long long blockedSinceUs = 0;
     long long reverseUntilUs = 0;
+    long long lastBlockedContactUs = 0;
+
+    int reverseSteer = 0;
+    int blockedCarId = -1;
+    int recoveryAttempts = 0;
 
     long long deadlineUs = 0;
     std::string faction;
@@ -169,11 +179,20 @@ void RestoreContractDriver(Contract& contract, Car* car)
     }
 
     contract.alerted = false;
-    contract.stuckSinceUs = 0;
+
+    contract.progressSinceUs = 0;
+    contract.nextStuckRecoveryUs = 0;
+    contract.progressX = 0.0f;
+    contract.progressY = 0.0f;
+
     contract.nextEscapeAttemptUs = 0;
     contract.nextRouteRefreshUs = 0;
     contract.blockedSinceUs = 0;
     contract.reverseUntilUs = 0;
+    contract.lastBlockedContactUs = 0;
+    contract.reverseSteer = 0;
+    contract.blockedCarId = -1;
+        contract.recoveryAttempts = 0;
 }
 
 bool AssignEscapeDestination(Ped* driver, Car* car, Ped* owner)
@@ -288,6 +307,11 @@ void UpdateContractDriver(Contract& contract, Car* car, Ped* owner)
     {
         contract.nextDriveReportUs = GameNowUs() + kSecondUs;
 
+                printf(
+            "gang physics: model=%d physics=%d\n",
+            (int)car->mCarInfoIdx,
+            (int)car->GetCarModelForPhysics());
+
         printf("gang escape: actual=%.3f max=%.3f requested=%.3f "
                "aggressive=%d task=%d route=%d seeking=%d\n",
                car->GetCarLinearSpeed().ToFloat(),
@@ -299,26 +323,100 @@ void UpdateContractDriver(Contract& contract, Car* car, Ped* owner)
                (int)car->mAI->mSeekingRoad);
     }
 
-    const long long now = GameNowUs();
+        const long long now = GameNowUs();
+
+    // Detect a lack of meaningful positional progress.
+    constexpr float progressDistance = 1.25f;
+    constexpr long long progressTimeoutUs = 3500000;
+    constexpr long long recoveryCooldownUs = 5000000;
+
+    const float carX = car->mCarSprite->mXy.x.ToFloat();
+    const float carY = car->mCarSprite->mXy.y.ToFloat();
+
+    if (contract.progressSinceUs == 0)
+    {
+        contract.progressX = carX;
+        contract.progressY = carY;
+        contract.progressSinceUs = now;
+    }
+
+    const float progressDx = carX - contract.progressX;
+    const float progressDy = carY - contract.progressY;
+
+    const float progressSquared =
+        progressDx * progressDx +
+        progressDy * progressDy;
+
+    if (progressSquared >= progressDistance * progressDistance)
+    {
+        // The driver has moved a meaningful distance.
+        contract.progressX = carX;
+        contract.progressY = carY;
+        contract.progressSinceUs = now;
+
+        if (now >= contract.reverseUntilUs)
+        {
+            contract.recoveryAttempts = 0;
+        }
+    }
+
+    // Allow an active reverse manoeuvre to finish.
     if (now < contract.reverseUntilUs)
     {
-        contract.stuckSinceUs = 0;
         return;
     }
 
-    if (car->GetCarLinearSpeed() < Fix16(2) / Fix16(100))
+    const bool stuck =
+        now - contract.progressSinceUs >= progressTimeoutUs &&
+        now >= contract.nextStuckRecoveryUs;
+            // Emergency recovery from persistent immobilization.
+    // Includes buildings and other static geometry.
+    if (stuck &&
+        car->GetCarLinearSpeed() < Fix16(2) / Fix16(100) &&
+        car->mpChaseTask &&
+        contract.recoveryAttempts < 2)
     {
-        if (contract.stuckSinceUs == 0)
-        {
-            contract.stuckSinceUs = now;
-        }
-    }
-    else
-    {
-        contract.stuckSinceUs = 0;
-    }
+        ++contract.recoveryAttempts;
 
-    const bool stuck = contract.stuckSinceUs != 0 && now - contract.stuckSinceUs >= 2 * kSecondUs;
+        // Alternate steering between recovery attempts.
+        contract.reverseSteer =
+            contract.recoveryAttempts == 1 ? 1 : -1;
+
+        contract.reverseUntilUs = now + 600000;
+
+        contract.blockedSinceUs = 0;
+        contract.lastBlockedContactUs = 0;
+        contract.blockedCarId = -1;
+
+        contract.progressX = carX;
+        contract.progressY = carY;
+        contract.progressSinceUs = now;
+
+        contract.nextStuckRecoveryUs =
+            now + recoveryCooldownUs;
+
+        contract.nextEscapeAttemptUs =
+            now + 2 * kSecondUs;
+
+        // Release native road recovery before reversing.
+        car->mAI->mSeekingRoad = 0;
+        car->mAI->mSeekRoadTurn = 0;
+        car->mAI->mBf24.bReversing = false;
+        car->mAI->mBf24.bTurning = false;
+
+        car->ClearAIHalted();
+
+        printf(
+            "gang mission: target %d emergency reverse "
+            "attempt=%d steer=%d at (%.2f, %.2f)\n",
+            contract.carId,
+            contract.recoveryAttempts,
+            contract.reverseSteer,
+            carX,
+            carY);
+
+        return;
+    }
     const bool refreshRoute = contract.nextRouteRefreshUs != 0 && now >= contract.nextRouteRefreshUs;
     if (car->mAI->mSeekingRoad)
     {
@@ -329,30 +427,56 @@ void UpdateContractDriver(Contract& contract, Car* car, Ped* owner)
             car->mAI->mBf24.bReversing = false;
             car->mAI->mBf24.bTurning = false;
 
-            contract.stuckSinceUs = 0;
-            contract.nextEscapeAttemptUs = now + 2 * kSecondUs;
+            contract.progressX = carX;
+            contract.progressY = carY;
+            contract.progressSinceUs = now;
 
-            printf("gang mission: target %d retrying road recovery\n", contract.carId);
+            contract.nextStuckRecoveryUs =
+                now + recoveryCooldownUs;
+
+            contract.nextEscapeAttemptUs =
+                now + kSecondUs;
+
+            printf(
+                "gang mission: target %d road recovery "
+                "stalled at (%.2f, %.2f)\n",
+                contract.carId,
+                carX,
+                carY);
         }
 
         return;
     }
 
-    if (now >= contract.nextEscapeAttemptUs &&
-        (stuck || refreshRoute || driver->mObjective != objectives_enum::goto_area_in_car_14 ||
+        if (now >= contract.nextEscapeAttemptUs &&
+        (stuck ||
+         refreshRoute ||
+         driver->mObjective != objectives_enum::goto_area_in_car_14 ||
          driver->mObjectiveStatus != objective_status::not_finished_0))
     {
         contract.nextEscapeAttemptUs = now + kSecondUs;
 
         if (stuck)
         {
-            printf("gang mission: target %d blocked, replanning\n", contract.carId);
+            printf(
+                "gang mission: target %d insufficient progress "
+                "at (%.2f, %.2f), replanning\n",
+                contract.carId,
+                carX,
+                carY);
+
+            contract.nextStuckRecoveryUs =
+                now + recoveryCooldownUs;
+
+            contract.progressX = carX;
+            contract.progressY = carY;
+            contract.progressSinceUs = now;
         }
 
         if (AssignEscapeDestination(driver, car, owner))
         {
-            contract.stuckSinceUs = 0;
-            contract.nextRouteRefreshUs = now + 25 * kSecondUs;
+            contract.nextRouteRefreshUs =
+                now + 25 * kSecondUs;
         }
     }
 }
@@ -420,64 +544,141 @@ bool IsEvadingContractCar(const Car* car)
 
     return false;
 }
-bool ShouldReverseContractCar(Car* car, bool touchingCar)
+bool ShouldReverseContractCar(
+    Car* car,
+    int obstacleId,
+    int obstacleSide,
+    int& reverseSteer)
 {
+    reverseSteer = 0;
+
     if (!IsEvadingContractCar(car) || !car->mAI)
     {
         return false;
     }
 
+    constexpr long long blockedDelayUs = 800000;
+    constexpr long long reverseDurationUs = 600000;
+    constexpr long long contactGraceUs = 150000;
+
     const long long now = GameNowUs();
 
     for (Contract& contract : gContracts)
     {
-        if (contract.generation != GameGeneration() || !contract.active || !contract.alerted || contract.carId != car->mCarId ||
+        if (contract.generation != GameGeneration() ||
+            !contract.active ||
+            !contract.alerted ||
+            contract.carId != car->mCarId ||
             contract.driverId != (int)car->mDriver->get_id())
         {
             continue;
         }
 
+                // Allow an active recovery manoeuvre to finish.
+        if (now < contract.reverseUntilUs)
+        {
+            const long long remainingUs =
+                contract.reverseUntilUs - now;
+
+            if (remainingUs <= 450000 &&
+                remainingUs > 250000)
+            {
+                reverseSteer = contract.reverseSteer;
+            }
+            else
+            {
+                reverseSteer = 0;
+            }
+
+            return true;
+        }
+
+        // Leave ordinary native road recovery alone.
         if (car->mAI->mSeekingRoad)
         {
             contract.blockedSinceUs = 0;
             contract.reverseUntilUs = 0;
+            contract.lastBlockedContactUs = 0;
+            contract.reverseSteer = 0;
+            contract.blockedCarId = -1;
+
             return false;
         }
 
-        if (now < contract.reverseUntilUs)
-        {
-            return true;
-        }
-
+        // Finished reversing.
         if (contract.reverseUntilUs != 0)
         {
             contract.reverseUntilUs = 0;
             contract.blockedSinceUs = 0;
+            contract.lastBlockedContactUs = 0;
+            contract.reverseSteer = 0;
+            contract.blockedCarId = -1;
+
             return false;
         }
 
-        if (car->GetCarLinearSpeed() >= Fix16(2) / Fix16(100))
+        // Moving freely again.
+        if (car->GetCarLinearSpeed() >= Fix16(4) / Fix16(100))
         {
             contract.blockedSinceUs = 0;
+            contract.lastBlockedContactUs = 0;
+            contract.blockedCarId = -1;
+
             return false;
         }
 
-        if (touchingCar)
+        // Allow brief interruptions in collision contact.
+        if (obstacleId < 0)
         {
-            if (contract.blockedSinceUs == 0)
+            if (now - contract.lastBlockedContactUs >
+                contactGraceUs)
             {
-                contract.blockedSinceUs = now;
-            }
-
-            if (now - contract.blockedSinceUs >= 2 * kSecondUs)
-            {
-                contract.reverseUntilUs = now + kSecondUs;
                 contract.blockedSinceUs = 0;
-
-                printf("gang mission: target %d backing up\n", contract.carId);
-
-                return true;
+                contract.lastBlockedContactUs = 0;
+                contract.blockedCarId = -1;
             }
+
+            return false;
+        }
+
+        // A new obstruction starts a new timer.
+        if (contract.blockedSinceUs == 0 ||
+            contract.blockedCarId != obstacleId ||
+            now - contract.lastBlockedContactUs > contactGraceUs)
+        {
+            contract.blockedSinceUs = now;
+            contract.blockedCarId = obstacleId;
+        }
+
+        contract.lastBlockedContactUs = now;
+
+        if (now - contract.blockedSinceUs >= blockedDelayUs)
+        {
+            contract.reverseUntilUs = now + reverseDurationUs;
+            contract.blockedSinceUs = 0;
+
+            // Choose a steering input based on obstacle position.
+            contract.reverseSteer = obstacleSide;
+
+            // Try a turn even against a centred obstruction.
+            if (contract.reverseSteer == 0)
+            {
+                contract.reverseSteer =
+                    (contract.carId & 1) ? 1 : -1;
+            }
+
+            // Begin reversing straight before steering.
+            reverseSteer = 0;
+
+            printf(
+                "gang mission: target %d reversing, "
+                "obstacle=%d side=%d plannedSteer=%d\n",
+                contract.carId,
+                obstacleId,
+                obstacleSide,
+                contract.reverseSteer);
+
+            return true;
         }
 
         return false;

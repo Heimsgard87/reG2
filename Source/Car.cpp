@@ -1,4 +1,7 @@
 #include "Car.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/gangwarfare/missions.hpp"
+#endif
 #if defined(GTA2_PORT)
 // Port: TWIN STICK aims the roof gun (HandleUserInput).
 #include "../port/src/twin_stick.hpp"
@@ -2251,6 +2254,16 @@ char_type Car::GetCarModelForPhysics()
                     {
                         return car_model_enum::HOTDOG_D4;
                     }
+
+#if defined(GTA2_NET_PLAY)
+                    // Escaping contract drivers retain their
+                    // vehicle's actual physics characteristics.
+                    if (net::engine::gangwarfare::IsEvadingContractCar(this))
+                    {
+                        return this->mCarInfoIdx;
+                    }
+#endif
+
                     return car_model_enum::HOTDOG_D1;
                 }
             }

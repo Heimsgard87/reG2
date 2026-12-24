@@ -21,7 +21,11 @@ std::vector<ContractNotice> MaintainContracts();
 
 bool ContractNavigationTarget(int slot, int& x, int& y, int& z);
 bool IsEvadingContractCar(const Car* car);
-bool ShouldReverseContractCar(Car* car, bool touchingCar);
+bool ShouldReverseContractCar(
+    Car* car,
+    int obstacleId,
+    int obstacleSide,
+    int& reverseSteer);
 
 inline constexpr int kContractReward = 10000;
 } // namespace net::engine::gangwarfare
