@@ -678,15 +678,7 @@ void CarAI::BrakeForBlockedRoadAhead()
     u8 probe_steps = 0;
     Fix16 default_probe_x = Fix16(static_cast<u8>(gCurrCarAI_ProbeX.ToInt()));
     Fix16 default_probe_y = Fix16(static_cast<u8>(gCurrCarAI_ProbeY.ToInt()));
-    #if defined(GTA2_NET_PLAY)
-    const bool evadingContract =
-        net::engine::gangwarfare::IsEvadingContractCar(mCar);
-#else
-    const bool evadingContract = false;
-#endif
-    if (gBlockedRoadBrakeTimer &&
-    !this->mBf24.bHasRightOfWay &&
-    !evadingContract)
+    if (gBlockedRoadBrakeTimer && !this->mBf24.bHasRightOfWay)
     {
         if (gBlockedRoadBrakeTimer > 0)
         {
@@ -699,10 +691,7 @@ void CarAI::BrakeForBlockedRoadAhead()
     }
     else
     {
-        if (!evadingContract)
-        {
-            gBlockedRoadBrakeTimer = 50;
-        }
+        gBlockedRoadBrakeTimer = 50;
         u8 bSecondPass;
         if (!this->mBf24.bHasRightOfWay)
         {
@@ -2669,21 +2658,10 @@ void CarAI::DetectCarAhead()
     // `if (c) goto ok; return;` (see docs/matching_quirks.md); `if (timer < 50) return;` jumps to the shared one
     if (pOtherAI)
     {
-#if defined(GTA2_NET_PLAY)
-        if (net::engine::gangwarfare::IsEvadingContractCar(mCar) &&
-            (pOtherAI->mStoppedTimer >= 8 ||
-             mNearestEntity->mCarBcPtr->GetCarLinearSpeed() <
-                 Fix16(3) / Fix16(100)))
-        {
-            goto probe_sides;
-        }
-#endif
-
         if (pOtherAI->mStoppedTimer >= 50)
         {
             goto probe_sides;
         }
-
         return;
     }
     if (mNearestEntity->mCarBcPtr->GetCarLinearSpeed() > kFpPoint04)
@@ -2693,13 +2671,7 @@ void CarAI::DetectCarAhead()
 
 probe_sides:
 
-    if (sCurrCarAIVelocity < kFpPoint05_677B60 ||
-        sCurrCarAITargetToSide
-#if defined(GTA2_NET_PLAY)
-        || (net::engine::gangwarfare::IsEvadingContractCar(mCar) &&
-            sCurrCarAIVelocity < Fix16(16) / Fix16(100))
-#endif
-        )
+    if (sCurrCarAIVelocity < kFpPoint05_677B60 || sCurrCarAITargetToSide)
     {
         mCar->mCarSprite->set_xyz_lazy(gCurrCarAI_xpos, gCurrCarAI_ypos, gCurrCarAI_zpos);
 
@@ -4690,26 +4662,16 @@ void CarAI::ScanAheadForObstacles()
         Fix16 brake_speed = kFpPoint09_677B78;
         Fix16 handbrake_speed = kFpPoint1_6779B8;
 
-        #if defined(GTA2_NET_PLAY)
+#if defined(GTA2_NET_PLAY)
+        // Contract drivers maintain a more aggressive pace
+        // while retaining native obstacle and steering logic.
         if (net::engine::gangwarfare::IsEvadingContractCar(mCar))
         {
-            if (mBf24.bTurning)
-            {
-                // Controlled corner entry.
-                target_speed = Fix16(14) / Fix16(100);
-                brake_speed = Fix16(17) / Fix16(100);
-                handbrake_speed = Fix16(23) / Fix16(100);
-            }
-            else
-            {
-                // Allow faster vehicles to approach their
-                // native physical speed limits.
-                target_speed = Fix16(40) / Fix16(100);
-                brake_speed = Fix16(43) / Fix16(100);
-                handbrake_speed = Fix16(46) / Fix16(100);
-            }
+            target_speed = Fix16(10) / Fix16(100);
+            brake_speed = Fix16(13) / Fix16(100);
+            handbrake_speed = Fix16(16) / Fix16(100);
         }
-        #endif
+#endif
 
         if (target_speed > this->mMaxSpeed)
         {
@@ -4867,20 +4829,7 @@ void CarAI::ManageCollisions()
             return;
         }
 
-        #if defined(GTA2_NET_PLAY)
-        const bool blockedContractCar =
-            net::engine::gangwarfare::IsEvadingContractCar(mCar) &&
-            sCurrCarAIVelocity < Fix16(4) / Fix16(100);
-#else
-        const bool blockedContractCar = false;
-#endif
-
-        if (blockedContractCar)
-        {
-            // Stop pushing into obstructing vehicles.
-            mCar->mPhysics->NeutralGear();
-        }
-        else if (mNearestEntity)
+        if (mNearestEntity)
         {
             if (mNearestEntity->mCarBcPtr == mCarInCollision)
             {
@@ -4895,13 +4844,9 @@ void CarAI::ManageCollisions()
         {
             mCar->mPhysics->NeutralGear();
         }
-
         sCurrCarAIAllowTrafficSteering = false;
 
-        if (!blockedContractCar &&
-            mBf24.bDriveAggressively &&
-            mStoppedTimer < 60 &&
-            sCurrCarAIVelocity < kFpPoint03)
+        if (mBf24.bDriveAggressively && mStoppedTimer < 60 && sCurrCarAIVelocity < kFpPoint03)
         {
             mCar->mPhysics->Accelerate();
         }
@@ -5102,70 +5047,6 @@ void CarAI::UpdateDrivingAI()
         mBf24.bArrowSteerAssist = true;
     }
 
-    #if defined(GTA2_NET_PLAY)
-    int obstacleId = -1;
-    int obstacleSide = 0;
-    int reverseSteer = 0;
-
-    if (mBf24.bCollidedWithCar &&
-        mCarInCollision &&
-        !mCarInCollision->IsDespawning() &&
-        mCarInCollision->mCarSprite &&
-        net::engine::gangwarfare::IsEvadingContractCar(mCar))
-    {
-        Fix16 rotX;
-        Fix16 rotY;
-
-        // Convert the obstacle position into local car space.
-        RotateAndTranslatePoint(
-            mCarInCollision->mCarSprite->mXy.x,
-            mCarInCollision->mCarSprite->mXy.y,
-            -mAngle,
-            gCurrCarAI_xpos,
-            gCurrCarAI_ypos,
-            rotX,
-            rotY);
-
-        obstacleId = mCarInCollision->mCarId;
-
-        // Small dead zone for nearly centred collisions.
-        const Fix16 sideThreshold = Fix16(1) / Fix16(10);
-
-        if (rotX > sideThreshold)
-        {
-            obstacleSide = 1;
-        }
-        else if (rotX < -sideThreshold)
-        {
-            obstacleSide = -1;
-        }
-    }
-
-    if (net::engine::gangwarfare::ShouldReverseContractCar(
-            mCar,
-            obstacleId,
-            obstacleSide,
-            reverseSteer))
-    {
-        mCar->mPhysics->SetHandBrakeOff();
-        mCar->mPhysics->ForceReverseInput();
-
-        if (reverseSteer > 0)
-        {
-            mCar->mPhysics->TurnClockwise();
-        }
-        else if (reverseSteer < 0)
-        {
-            mCar->mPhysics->TurnAntiClockwise();
-        }
-        else
-        {
-            mCar->mPhysics->SetGoStraight();
-        }
-
-        mBf24.bArrowSteerAssist = false;
-    }
-#endif
     mCarInCollision = NULL;
     mBf24.bCollidedWithCar = false;
 }
