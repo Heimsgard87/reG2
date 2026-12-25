@@ -390,7 +390,17 @@ void net::engine::Capture(Snapshot& out)
             for (PedListNode* n = c->mPassengersList.mpFirstPed; n; n = n->mpNext)
             {
                 Ped* q = n->mCharPed;
-                if (q && q != c->mDriver && IsPassengerOf(q, c))
+                if (!q || q == c->mDriver)
+                {
+                    continue;
+                }
+                // Until ExitCarStateMachine unlinks the passenger, CapturePed
+                // still needs the car for position even after in_car_10 ends.
+                const bool seated = IsPassengerOf(q, c);
+                const bool leavingCrew = !seated && q->mCar == c && q->mEnterCarAsPassenger &&
+                                         q->get_objective() == objectives_enum::leave_car_36 &&
+                                         GangWarfareEnabled() && c->mAttachments.GetGangIdxFromSpriteIfAny();
+                if (seated || leavingCrew)
                 {
                     riding[q] = c;
                 }

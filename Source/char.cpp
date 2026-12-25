@@ -1088,9 +1088,24 @@ void Char::UpdateAnimState()
                                 break;
 
                             default:
+#if defined(GTA2_NET_PLAY)
+                                if (pDriver->mpGang && net::engine::GangWarfareEnabled() &&
+                                    mpPed->is_player() && pDriver->mpGang == mpPed->mpGang &&
+                                    !pDriver->is_player() && pDriver->GetPedType() == ped_type::special_ped_4 &&
+                                    pDriver->get_occupation() == ped_ocupation_enum::gang_driver_42 &&
+                                    pDriver->get_objective() == objectives_enum::patrol_in_car_43 &&
+                                    pDriver->GetInternalObjective() == objectives_enum::no_obj_0)
+                                {
+                                    // Release only an idle vehicle patrol so native on-foot movement can resume.
+                                    pDriver->SetObjective(objectives_enum::no_obj_0);
+                                }
+#endif
                                 if (pDriver->mpGang
                             #if defined(GTA2_NET_PLAY)
                                 && !(bStartNetworkGame && pDriver->is_player())
+                                // A friendly takeover still ejects the driver without ordering an attack.
+                                && !(net::engine::GangWarfareEnabled() && mpPed->is_player() &&
+                                     pDriver->mpGang == mpPed->mpGang)
                             #endif
                                 )
                                 {

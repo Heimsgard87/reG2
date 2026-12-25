@@ -509,12 +509,39 @@ bool StartCarTransition(Ped* p, const net::EntityState& e)
     }
     const bool leaving = objective == objectives_enum::leave_car_36 || e.f[kStates + kState1] == ped_state_1::exiting_car_4 ||
                          e.f[kStates + kState2] == ped_state_2::ped2_getting_out_a_car_7; // as LeavingCar (car_entry.cpp)
-    if (p->mCar && RefCar(e.f[kPedCar]) == p->mCar && leaving && p->mCar->CanExitCar())
+    if (!p->mCar || !leaving || !p->mCar->CanExitCar())
     {
-        StartLeaving(p);
-        return true;
+        return false;
     }
-    return false;
+    const int door = e.f[kFirst + kDoor];
+    const bool crew = GangWarfareEnabled() && e.f[kFirst + kPassenger] && IsPassengerOf(p, p->mCar) &&
+                      p->mCar->mAttachments.GetGangIdxFromSpriteIfAny() &&
+                      door >= 0 && door < 4 && door < p->mCar->GetDoorCount();
+    if (e.f[kPedCar])
+    {
+        if (RefCar(e.f[kPedCar]) != p->mCar)
+        {
+            return false;
+        }
+    }
+    else
+    {
+        // ExitCarStateMachine clears the seat before the door animation finishes.
+        // A client that missed the seated order can still match the objective car.
+        bool ok;
+        if (!crew || objective != objectives_enum::leave_car_36 ||
+            e.f[kStates + kState2] != ped_state_2::ped2_getting_out_a_car_7 ||
+            LocalCar((uint32_t)e.f[kCarRefs + kRefObjectiveCar], &ok) != p->mCar)
+        {
+            return false;
+        }
+    }
+    StartLeaving(p);
+    if (crew)
+    {
+        p->set_target_car_door((u8)door);
+    }
+    return true;
 }
 } // namespace
 

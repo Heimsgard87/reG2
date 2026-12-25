@@ -69,6 +69,7 @@
 #endif
 #if defined(GTA2_NET_PLAY)
 #include "port/net/engine/engine.hpp"
+#include "port/net/engine/gangwarfare/vehicles.hpp"
 #endif
 
 // Modes of ChangePedStatesByMode: the ped_state_1/ped_state_2 pair each one sets
@@ -5681,7 +5682,12 @@ void Ped::Threat_Reaction_AI()
                 if (mThreatReaction == threat_reaction_enum::react_as_normal_2)
                 {
                     if (mObjective && !mBf21C.bStayInCar && mObjectiveTimer > 50 &&
-                        Ped::FindBestTargetPed_Mode1(3) && mCar->GetVelocity() == kFpZero_678660)
+                        Ped::FindBestTargetPed_Mode1(3) && mCar->GetVelocity() == kFpZero_678660
+#if defined(GTA2_NET_PLAY)
+                        // Let the fleet's rival selection handle threats during an intact patrol.
+                        && !net::engine::gangwarfare::IsUndamagedPatrolDriver(this)
+#endif
+                        )
                     {
                         mBf21C.bPanicking = true;
                         Ped::SetObjective2(objectives_enum::leave_car_36);

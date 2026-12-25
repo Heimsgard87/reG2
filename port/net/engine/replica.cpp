@@ -378,8 +378,24 @@ Ped* MapPed(Pass& a, const EntityState& e, Car* serverCar)
     Ped* ped = it != gPeds.end() ? it->second : NULL;
     if (!ped && serverCar && PassengerThere(e))
     {
-        // A passenger: made at its car (ApplyPed seats it)
-        if (Sprite* cs = serverCar->mCarSprite; cs && RoomForPed())
+        // A new gang passenger spawned on foot at the car's centre can be
+        // hit by its own car before the next fresh snapshot seats it.
+        if (GangWarfareEnabled() && serverCar->mAttachments.GetGangIdxFromSpriteIfAny() &&
+            !PedDeadThere(e))
+        {
+            if (EntityAge(e) || e.f[kPedState] || !serverCar->mCarSprite || !RoomForPed())
+            {
+                return NULL; // wait for a fresh, settled seat or an on-foot snapshot
+            }
+            ped = gPedManager->AllocatePed();
+            if (ped)
+            {
+                SetPedKind(ped, e);
+                ped->mRotation = serverCar->mCarSprite->mRotation;
+                ForceIntoCarAsPassenger(ped, serverCar);
+            }
+        }
+        else if (Sprite* cs = serverCar->mCarSprite; cs && RoomForPed())
         {
             ped = gPedManager->SpawnPedAt(cs->mXy.x, cs->mXy.y, cs->mZpos, (u8)e.f[kPedRemap], cs->mRotation);
         }

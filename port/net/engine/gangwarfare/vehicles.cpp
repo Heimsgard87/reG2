@@ -33,19 +33,33 @@ struct GangTestCarRecord
     int generation = -1;
     int driverId = 0;
     u32 carId = 0;
+    long long retireAfterUs = 0;
 
     GangTestPassenger passengers[kGangTestMaxPassengers];
 };
 
 constexpr int kGangTestFactionCount = 3;
-constexpr int kGangTestVansPerFaction = 2;
-constexpr int kGangTestPatrolsPerFaction = 2;
+constexpr int kGangTestVansPerFaction = 3;
+constexpr int kGangTestPatrolsPerFaction = 4;
 
 constexpr int kGangTestCarsPerFaction = kGangTestVansPerFaction + kGangTestPatrolsPerFaction;
 
 constexpr int kGangTestFleetSize = kGangTestFactionCount * kGangTestCarsPerFaction;
 
-const char* const kGangTestFactions[kGangTestFactionCount] = {"zaib", "loon", "yaku"};
+struct FleetStyle
+{
+    const char* name;
+    int patrolModel;
+    u8 remap;
+    u8 icon;
+};
+
+// Downtown patrol models and fallback paint and icons for all service vehicles.
+constexpr FleetStyle kGangTestFactions[kGangTestFactionCount] = {
+    {"zaib", car_model_enum::VTYPE, 2, 3},
+    {"loon", car_model_enum::ISETTA, 16, 1},
+    {"yaku", car_model_enum::MIURA, 15, 2},
+};
 
 GangTestCarRecord gGangTestCarRecords[kGangTestFleetSize];
 
@@ -56,7 +70,108 @@ struct GangTestCarSelection
 };
 
 GangTestCarSelection gGangTestCarSelections[MAX_PLAYERS];
+
+// Distance only protects nearby players. An occupied patrol never times out.
+bool EmptyAndAwayFromPlayers(Car* car)
+{
+    if (car->mDriver || car->mPassengersList.mpFirstPed || !car->mCarSprite || car->IsVisibleToAnyPlayer())
+    {
+        return false;
+    }
+    for (int slot = 0; slot < MAX_PLAYERS; ++slot)
+    {
+        Ped* ped = net::engine::InGamePed(slot);
+        if (ped && (ped->mCar == car || ped->mTargetToEnter == car || ped->mTargetObjectiveCar == car ||
+                    net::engine::Near(car->mCarSprite, ped->get_cam_x().mValue, ped->get_cam_y().mValue,
+                                      Fix16(32).mValue + 1)))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void RefreshFleet()
+{
+    using namespace net::engine;
+    if (!gCar_BC_Pool || !gGame_0x40)
+    {
+        return;
+    }
+    const int generation = GameGeneration();
+    const long long now = GameNowUs();
+    for (int i = 0; i < kGangTestFleetSize; ++i)
+    {
+        GangTestCarRecord& unit = gGangTestCarRecords[i];
+        if (unit.generation != generation)
+        {
+            continue;
+        }
+
+        Car* car = gCar_BC_Pool->mPool.mpPrev;
+        while (car && (u32)car->mCarId != unit.carId)
+        {
+            car = car->mpNext;
+        }
+        if (!car || IsWrecked(car))
+        {
+            for (GangTestCarSelection& selection : gGangTestCarSelections)
+            {
+                if (selection.generation == generation && selection.index == i)
+                {
+                    selection = GangTestCarSelection {};
+                }
+            }
+            unit = GangTestCarRecord {};
+            continue;
+        }
+
+        if (car->IsDespawning() || car->IsMarkedForDespawn() || !EmptyAndAwayFromPlayers(car))
+        {
+            unit.retireAfterUs = 0;
+        }
+        else if (!unit.retireAfterUs)
+        {
+            unit.retireAfterUs = now + 30000000LL;
+        }
+        else if (now >= unit.retireAfterUs && !gGame_0x40->IsCarInAnyPlayerHistory(car))
+        {
+            // Native pending despawn checks visibility again. Keep the slot until gone.
+            car->MarkForDespawn();
+            unit.retireAfterUs = 0;
+        }
+    }
+}
 } // namespace
+
+bool net::engine::gangwarfare::IsUndamagedPatrolDriver(Ped* ped)
+{
+    if (!GangWarfareEnabled() || !ped || ped->get_objective() != objectives_enum::patrol_in_car_43 ||
+        !ped->mpGang || !ped->mpGang->mUsed || !ped->mCar || ped->mCar->mDriver != ped ||
+        ped->mCar->mDamageLevel != 0)
+    {
+        return false;
+    }
+
+    // Only the server registers dispatches. For a snapshot replica, identify
+    // this crew role from synchronized fields before predicting a threat exit.
+    if (!ped->mPlayer && IsServerPed(ped))
+    {
+        return ped->GetPedType() == ped_type::special_ped_4 &&
+               ped->get_occupation() == ped_ocupation_enum::gang_driver_42;
+    }
+
+    for (const GangTestCarRecord& record : gGangTestCarRecords)
+    {
+        if (record.generation == GameGeneration() && record.driverId == (int)ped->get_id() &&
+            record.carId == (u32)ped->mCar->mCarId)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicleKind kind)
 {
     if (spawnedCrew)
@@ -88,7 +203,7 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
 
     for (int i = 0; i < kGangTestFactionCount; ++i)
     {
-        if (memcmp(gang->mName, kGangTestFactions[i], 4) == 0)
+        if (memcmp(gang->mName, kGangTestFactions[i].name, 4) == 0)
         {
             factionIndex = i;
             break;
@@ -108,6 +223,7 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
 
     const int recordCount = patrolCar ? kGangTestPatrolsPerFaction : kGangTestVansPerFaction;
 
+    RefreshFleet();
     int recordIndex = -1;
 
     for (int i = 0; i < recordCount; ++i)
@@ -135,7 +251,7 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
 
     if (!gCarManager_6C->CanAllocateCarOfKind(car_kind::mission_car_8))
     {
-        return "No vehicles available.";
+        return "Shared mission vehicle limit reached.";
     }
 
     if (!gGtx_0x106C)
@@ -150,7 +266,7 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
                                  car_model_enum::TVVAN,
                                  car_model_enum::SWATVAN};
 
-    const int patrolCandidates[] = {static_cast<int>(gang->mGangCarModel), car_model_enum::MERC, car_model_enum::BUICK};
+    const int patrolCandidates[] = {kGangTestFactions[factionIndex].patrolModel};
 
     const int* candidates = patrolCar ? patrolCandidates : vanCandidates;
 
@@ -243,6 +359,7 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
 
     if (!driver)
     {
+        car->DespawnSoon();
         return "Unable to allocate gang driver.";
     }
 
@@ -284,12 +401,12 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
         printf("gang vehicle: passenger %d assigned to car %u\n", (int)passenger->get_id(), (unsigned)car->mCarId);
     }
 
-    car->AttachGangIcon(gang->mArrowColour);
-
-    if (gang->mGangCarRemap > -1)
-    {
-        car->SetCarRemap(gang->mGangCarRemap);
-    }
+    // Match TrafficSpawner, including models without ordinary paint choices.
+    const FleetStyle& style = kGangTestFactions[factionIndex];
+    const u8 remap = (u8)gang->mGangCarRemap == 0xFF ? style.remap : (u8)gang->mGangCarRemap;
+    const u8 icon = gang->mArrowColour >= 1 && gang->mArrowColour <= 7 ? gang->mArrowColour : style.icon;
+    car->mCarSprite->SetRemap(remap);
+    car->AttachGangIcon(icon);
 
     printf("gang vehicle: %.4s dispatched with %d crew "
            "at (%.2f, %.2f, %.2f)\n",
@@ -356,7 +473,7 @@ std::string net::engine::GangTestCarStatus(int slot, GangCarAction action)
 
             printf("gang fleet: %.4s unit %d, car %u, "
                    "crew alive=%d, aboard=%d\n",
-                   kGangTestFactions[i / kGangTestCarsPerFaction],
+                   kGangTestFactions[i / kGangTestCarsPerFaction].name,
                    (i % kGangTestCarsPerFaction) + 1,
                    (unsigned)unit.carId,
                    alive,
@@ -475,6 +592,7 @@ void net::engine::MaintainGangTestCars()
         return;
     }
 
+    RefreshFleet();
     for (GangTestCarRecord& record : gGangTestCarRecords)
     {
         if (record.generation != GameGeneration())
@@ -519,7 +637,7 @@ void net::engine::MaintainGangTestCars()
                 continue;
             }
 
-            // Wait for the previous exit to finish.
+            // Track each exit independently. The engine handles doors and animation.
             if (seat.exitOrdered)
             {
                 if (!passenger->mCar && passenger->mGameObject && !InCarTransition(passenger))
@@ -532,11 +650,8 @@ void net::engine::MaintainGangTestCars()
                     seat.deployed = true;
 
                     printf("gang vehicle: passenger %d deployed\n", seat.id);
-
-                    continue;
                 }
-
-                break;
+                continue;
             }
 
             Car* car = passenger->mCar;
@@ -549,7 +664,7 @@ void net::engine::MaintainGangTestCars()
 
             if (car->IsDespawning() || InCarTransition(passenger))
             {
-                break;
+                continue;
             }
 
             Ped* driver = gPedManager->PedById(record.driverId);
@@ -565,14 +680,19 @@ void net::engine::MaintainGangTestCars()
                 break;
             }
 
+            // EnterCarAsPassenger starts everyone at door 1. Spread their
+            // preferences and let FindUsableCarDoor handle obstructions.
+            const int doors = car->GetDoorCount();
+            if (doors < 1 || doors > 4)
+            {
+                continue;
+            }
+            const int index = (int)(&seat - record.passengers);
+            const int door = car->mDriver && doors > 1 ? 1 + index % (doors - 1) : (index + 1) % doors;
             StartLeaving(passenger);
-
+            passenger->set_target_car_door((u8)door);
             seat.exitOrdered = true;
 
-            printf("gang vehicle: passenger %d ordered to disembark\n", seat.id);
-
-            // One passenger at a time.
-            break;
         }
     }
 }

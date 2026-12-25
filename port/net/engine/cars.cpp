@@ -176,6 +176,8 @@ void net::engine::CaptureCar(Car* c, Snapshot& out)
     e.f[kCarTurret] = turret ? turret->mOffsetRot.rValue : 0;
     e.f[kCarTrailer] = CarRef(TowedTrailer(c));
     e.f[kCarFlags] = c->mFlags & kCarFlagsSent;
+    // Attached objects are excluded from standalone object replication.
+    e.f[kCarGangIcon] = GangWarfareEnabled() && !IsWrecked(c) ? c->mAttachments.GetGangIdxFromSpriteIfAny() : 0;
     CaptureCarAi(c, e);
     if (const CarPhysics* m = c->mPhysics)
     {
@@ -341,6 +343,22 @@ bool net::engine::SetCarState(Car* car, const EntityState& e, bool fresh)
                 car->SpawnDamageFireEffect(2, &atDefault);
             }
             car->mDamageLevel = (u8)level;
+        }
+    }
+    if (GangWarfareEnabled() && !there)
+    {
+        const int icon = e.f[kCarGangIcon];
+        const int current = car->mAttachments.GetGangIdxFromSpriteIfAny();
+        if (current != icon && icon >= 0 && icon <= 7)
+        {
+            if (current)
+            {
+                car->mAttachments.ClearGangIconSprite();
+            }
+            if (icon && gAttachedSpritePool->mPool.PortRoom())
+            {
+                car->AttachGangIcon((u8)icon);
+            }
         }
     }
     // Its proofs, alarm and the like: a client runs no script, and the level start sets them
