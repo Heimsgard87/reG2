@@ -89,9 +89,12 @@ For an open-ended server run the following command.
 ```bash
 ./build_linux64/reg2 --server --data "$HOME/.local/share/reG2" \
   --map downtown-6p --players 6 --gang-warfare --rounds off \
-  --police 0 --port 27920
+  --timelimit 0 --fraglimit 0 --port 27920
 ```
 
+- **Solo launch** — Verify the first client enters play without waiting.
+  Leave out `--police` for a police-free run. For a separate timed solo test,
+  use the README match command with `--minplayers 1`.
 - **Driving** — Try several models, traffic queues, tight turns and a shove
   onto the pavement. Check that a car can resume its route and that ordinary
   traffic still behaves normally. Test with police enabled separately.

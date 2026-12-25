@@ -21,7 +21,7 @@ patrol car or call in a reinforcement van. Playing with a friend? Ride
 together as driver and passenger.
 
 Keep an eye on the power indicators in the HUD. Your gang has three
-generators. If rivals destroy all three, gang services go offline until
+generators. If rivals destroy all three, the service phone goes offline until
 power returns.
 
 ## Your first contract
@@ -49,19 +49,33 @@ Use matching client and server builds from `experiment/gang-warfare`. Each
 player needs the original game data. See the [build instructions](#building)
 below. These Linux examples assume the executable is in `build_linux64`.
 
-### Host a six-player match
+Choose **one** server command below. Leave the server running and open a
+second terminal for the client, even when playing solo.
+
+### Play solo or run an open-ended sandbox
+
+Start here if you want to explore Downtown or take contracts on your own.
+Friends can still join later. The six slots set capacity. `--rounds off`
+skips the wait for a second player, and the two zero limits keep the session
+running without a match timer or faction score cutoff.
 
 ```bash
-./build_linux64/reg2 \
-  --server \
-  --data "$HOME/.local/share/reG2" \
-  --map downtown-6p \
-  --players 6 \
-  --gang-warfare \
-  --gametype 1 \
-  --timelimit 30 \
-  --fraglimit 50 \
-  --port 27920
+./build_linux64/reg2 --server --data "$HOME/.local/share/reG2" \
+  --map downtown-6p --players 6 --gang-warfare --rounds off \
+  --timelimit 0 --fraglimit 0 --port 27920
+```
+
+### Host a six-player match
+
+The default match waits for two players. Add `--minplayers 1` to start
+a timed match alone. Gang Warfare uses the default frag mode
+(`--gametype 1`). The first gang to 50 frags ends the round early.
+Otherwise the round ends after 30 minutes.
+
+```bash
+./build_linux64/reg2 --server --data "$HOME/.local/share/reG2" \
+  --map downtown-6p --players 6 --gang-warfare \
+  --timelimit 30 --fraglimit 50 --port 27920
 ```
 
 ### Connect from the same computer
@@ -72,9 +86,7 @@ below. These Linux examples assume the executable is in `build_linux64`.
 ```
 
 Other players should replace `127.0.0.1` with the server address and choose
-their own names. For an open-ended driving test, replace the three match
-options `--gametype 1`, `--timelimit 30` and `--fraglimit 50` with
-`--rounds off --police 0`. Keep `--gang-warfare` enabled.
+their own names.
 
 ### Recommended Match Settings
 
@@ -87,9 +99,9 @@ options `--gametype 1`, `--timelimit 30` and `--fraglimit 50` with
 Longer matches encourage players to develop their faction,
 invest in reinforcements and engage with rival infrastructure.
 
-Police are disabled by default. Add `--police` to enable them,
+Omit `--police` to keep police disabled. Add `--police` to enable them,
 or `--police 1` through `--police 6` to specify the maximum
-wanted level.
+wanted level. The server treats `--police 0` as one star.
 
 ## Development
 
