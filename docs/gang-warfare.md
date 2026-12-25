@@ -20,6 +20,14 @@ changes to the intended vehicles and test one behaviour at a time. Preserve
 ordinary traffic, police and single-player behaviour. Keep the driving tuning
 stable through the first multiplayer playtest.
 
+## Player controls and playtest coverage
+
+Use the faction menu on join, the service phone to hire henchmen and
+dispatch vehicles, and the mission phone to start jobs. Verify that all
+clients show the top-of-screen scoreboard update after a rival kill.
+Keep developer slash commands out of player instructions. Run the first
+playtest through the menus so a broken interaction cannot go unnoticed.
+
 ## Where to look
 
 Paths in the first four rows are relative to `port/net/engine/gangwarfare/`.

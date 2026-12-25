@@ -8,34 +8,40 @@ Join the Zaibatsu, Yakuza or Loonies in Downtown. Recruit a crew, protect your
 gang’s generators and hunt down getaway cars while rival players hunt you.
 Gang Warfare is an experimental multiplayer mode built on reG2.
 
+## Choose your gang
+
+Pick **Zaibatsu**, **Yakuza** or **Loonies** from the faction menu when you
+join. The scoreboard at the top of the screen shows all three gangs’ scores.
+Take down rival players to earn points for your gang.
+
+## Build your crew
+
+Visit your gang’s **service phone** to hire armed henchmen, dispatch a
+patrol car or call in a reinforcement van. Playing with a friend? Ride
+together as driver and passenger.
+
+Keep an eye on the power indicators in the HUD. Your gang has three
+generators. If rivals destroy all three, gang services go offline until
+power returns.
+
 ## Your first contract
 
-1. Choose a gang when you join. Use `/gang` to see the available choices.
-2. Go to your faction’s mission phone and accept an interception contract.
-   The briefing and HUD arrow identify your target.
-3. Destroy the marked vehicle within **three minutes** to earn **$10,000**.
-   Taking out the driver alone won’t complete the contract. When you get
-   close, the driver can take off across town. Watch for a second getaway
-   after a crash, even if the target looks stuck.
-4. Use `/missionstatus` to check progress or `/missioncancel` to abandon the
-   job. Contracts are repeatable after a two-minute faction cooldown.
+1. Walk up to your gang’s **mission phone** and select an interception job
+   from the phone menu.
+2. Watch the briefing and follow the HUD arrow to the marked vehicle.
+   Get close and the driver may floor it. Even after a crash, the target
+   can get back on the road.
+3. Destroy the vehicle within **three minutes** to earn **$10,000**.
+   Taking out the driver alone won’t complete the job.
+
+After your gang’s **two-minute cooldown**, return to the mission phone
+for another job.
 
 | Gang | Mission phone location (map blocks) |
 | --- | --- |
 | Zaibatsu | (234, 63, 3) |
 | Yakuza | (47, 158, 2) |
 | Loonies | (48, 23, 2) |
-
-## Between contracts
-
-- Use the **service phone** for paid recruits, patrol cars and reinforcement
-  vans. The **mission phone** handles interception jobs.
-- Recruit nearby allies with `/recruit` or the horn. Ride together as driver
-  and passenger or send an autonomous patrol into the streets.
-- Defend your gang’s three power generators. Rival attacks can temporarily
-  knock out services. The HUD shows remaining power as generators recover.
-- Check your affiliation with `/gangstatus` and faction scores with `/gangscore`.
-  Rival player kills earn faction points.
 
 ## Start a Downtown playtest
 
