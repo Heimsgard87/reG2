@@ -1657,16 +1657,24 @@ void CarAI::FollowRoadDirection()
     }
 
     s32 road_direction = pBlockAtPos ? gMap_0x370->GetArrowDirectionFromBlock(pBlockAtPos, true) : 0;
-    if (road_direction && mSeekingRoad)
+        if (road_direction && mSeekingRoad)
     {
         mSeekingRoad = 0;
         mFlags &= ~0xC0;
+
+#if defined(GTA2_NET_PLAY)
+        // Allow fresh road-arrow navigation after recovery.
+        if (net::engine::gangwarfare::IsEvadingContractCar(mCar))
+        {
+            mManeuverActive = 0;
+        }
+#endif
+
         if (sCurrCarAIIsChasing)
         {
             mCar->mpChaseTask->mFollowingRoute = true;
         }
     }
-
     mBf24.bFlag10 = false;
 
     switch (road_direction)
@@ -4663,13 +4671,25 @@ void CarAI::ScanAheadForObstacles()
         Fix16 handbrake_speed = kFpPoint1_6779B8;
 
 #if defined(GTA2_NET_PLAY)
-        // Contract drivers maintain a more aggressive pace
-        // while retaining native obstacle and steering logic.
+        // Maintain controlled cornering speeds while allowing
+        // faster navigation adjustments on straight roads.
         if (net::engine::gangwarfare::IsEvadingContractCar(mCar))
         {
-            target_speed = Fix16(10) / Fix16(100);
-            brake_speed = Fix16(13) / Fix16(100);
-            handbrake_speed = Fix16(16) / Fix16(100);
+            const bool cornering =
+                mBf24.bTurning ||
+                mBf24.bInsideJunction ||
+                mBf24.bChangingLane ||
+                mManeuverActive ||
+                mSeekingRoad;
+
+            target_speed =
+                Fix16(cornering ? 10 : 13) / Fix16(100);
+
+            brake_speed =
+                Fix16(cornering ? 13 : 16) / Fix16(100);
+
+            handbrake_speed =
+                Fix16(cornering ? 16 : 19) / Fix16(100);
         }
 #endif
 

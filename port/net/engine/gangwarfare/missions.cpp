@@ -306,6 +306,8 @@ void UpdateContractDriver(
         driver->set_occupation(
             ped_ocupation_enum::dummy);
 
+                    driver->mBf21C.bDriveAggressively = true;
+
         // Use native scripted vehicle recovery behaviour.
         car->SetDriverPedType(ped_type::script_created_5);
 
@@ -347,6 +349,35 @@ void UpdateContractDriver(
     {
         contract.nextDriveReportUs =
             now + kSecondUs;
+                    printf(
+            "gang speed: car=%d actual=%.3f max=%.3f "
+            "run=%.3f planned=%d flag10=%d arrows=%d\n",
+            contract.carId,
+            car->GetCarLinearSpeed().ToFloat(),
+            car->mAI->mMaxSpeed.ToFloat(),
+            driver->mRunSpeed.ToFloat(),
+            (int)car->mAI->mBf24.bTurnPlanned,
+            (int)car->mAI->mBf24.bFlag10,
+            (int)car->mAI->mBf24.bTargetSetFromArrows);
+             printf(
+            "gang traffic: car=%d stopped=%d obstacle=%d "
+            "flag4=%d turning=%d reversing=%d "
+            "changingLane=%d maneuver=%d "
+            "yield=%d yieldTimer=%d rightOfWay=%d "
+            "aggressive=%d cooldown=%d\n",
+            contract.carId,
+            (int)car->mAI->mStoppedTimer,
+            (int)car->mAI->mObstacleTimer,
+            (int)car->mAI->mBf24.bFlag4,
+            (int)car->mAI->mBf24.bTurning,
+            (int)car->mAI->mBf24.bReversing,
+            (int)car->mAI->mBf24.bChangingLane,
+            (int)car->mAI->mManeuverActive,
+            car->mAI->mYieldToCar ? 1 : 0,
+            (int)car->mAI->mYieldTimer,
+            (int)car->mAI->mBf24.bHasRightOfWay,
+            (int)car->mAI->mBf24.bDriveAggressively,
+            (int)car->mAI->mAccelCooldown);
                     printf(
             "gang recovery: type=%d abandoned=%d "
             "halted=%d offroad=%u seeking=%d turn=%d\n",
