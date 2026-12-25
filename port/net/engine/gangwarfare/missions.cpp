@@ -41,7 +41,6 @@ struct Contract
     bool cruiseStayInCar = false;
 
     long long nextEscapeAttemptUs = 0;
-    long long nextDriveReportUs = 0;
 
     long long deadlineUs = 0;
     std::string faction;
@@ -170,7 +169,6 @@ void RestoreContractDriver(Contract& contract, Car* car)
 
     contract.alerted = false;
     contract.nextEscapeAttemptUs = 0;
-    contract.nextDriveReportUs = 0;
 }
 
 bool AssignEscapeDestination(Ped* driver, Car* car)
@@ -306,7 +304,7 @@ void UpdateContractDriver(
         driver->set_occupation(
             ped_ocupation_enum::dummy);
 
-                    driver->mBf21C.bDriveAggressively = true;
+        driver->mBf21C.bDriveAggressively = true;
 
         // Use native scripted vehicle recovery behaviour.
         car->SetDriverPedType(ped_type::script_created_5);
@@ -343,64 +341,6 @@ void UpdateContractDriver(
     // Keep the existing speed request.
     driver->mRunSpeed =
         Fix16::Max(contract.cruiseRunSpeed, Fix16(1));
-
-    // Monitor native driving behaviour.
-    if (now >= contract.nextDriveReportUs)
-    {
-        contract.nextDriveReportUs =
-            now + kSecondUs;
-                    printf(
-            "gang speed: car=%d actual=%.3f max=%.3f "
-            "run=%.3f planned=%d flag10=%d arrows=%d\n",
-            contract.carId,
-            car->GetCarLinearSpeed().ToFloat(),
-            car->mAI->mMaxSpeed.ToFloat(),
-            driver->mRunSpeed.ToFloat(),
-            (int)car->mAI->mBf24.bTurnPlanned,
-            (int)car->mAI->mBf24.bFlag10,
-            (int)car->mAI->mBf24.bTargetSetFromArrows);
-             printf(
-            "gang traffic: car=%d stopped=%d obstacle=%d "
-            "flag4=%d turning=%d reversing=%d "
-            "changingLane=%d maneuver=%d "
-            "yield=%d yieldTimer=%d rightOfWay=%d "
-            "aggressive=%d cooldown=%d\n",
-            contract.carId,
-            (int)car->mAI->mStoppedTimer,
-            (int)car->mAI->mObstacleTimer,
-            (int)car->mAI->mBf24.bFlag4,
-            (int)car->mAI->mBf24.bTurning,
-            (int)car->mAI->mBf24.bReversing,
-            (int)car->mAI->mBf24.bChangingLane,
-            (int)car->mAI->mManeuverActive,
-            car->mAI->mYieldToCar ? 1 : 0,
-            (int)car->mAI->mYieldTimer,
-            (int)car->mAI->mBf24.bHasRightOfWay,
-            (int)car->mAI->mBf24.bDriveAggressively,
-            (int)car->mAI->mAccelCooldown);
-                    printf(
-            "gang recovery: type=%d abandoned=%d "
-            "halted=%d offroad=%u seeking=%d turn=%d\n",
-            (int)car->mPedType,
-            (int)car->mAbandoned,
-            (int)car->IsAIHalted(),
-            (unsigned int)car->mAI->mOffRoadTimer,
-            (int)car->mAI->mSeekingRoad,
-            (int)car->mAI->mSeekRoadTurn);
-
-        printf(
-            "gang native: car=%d model=%d physics=%d "
-            "speed=%.3f route=%d seeking=%d "
-            "objective=%d status=%d\n",
-            contract.carId,
-            (int)car->mCarInfoIdx,
-            (int)car->GetCarModelForPhysics(),
-            car->GetCarLinearSpeed().ToFloat(),
-            (int)car->mAI->mRouteIdx,
-            (int)car->mAI->mSeekingRoad,
-            (int)driver->mObjective,
-            (int)driver->mObjectiveStatus);
-    }
 
     // Let GTA2 complete the current driving objective.
     if (driver->mObjective ==

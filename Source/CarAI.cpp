@@ -1657,7 +1657,7 @@ void CarAI::FollowRoadDirection()
     }
 
     s32 road_direction = pBlockAtPos ? gMap_0x370->GetArrowDirectionFromBlock(pBlockAtPos, true) : 0;
-        if (road_direction && mSeekingRoad)
+    if (road_direction && mSeekingRoad)
     {
         mSeekingRoad = 0;
         mFlags &= ~0xC0;
