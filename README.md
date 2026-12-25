@@ -4,43 +4,46 @@
 
 # reG2 — Gang Warfare
 
-An experimental multiplayer game mode built upon reG2, transforming
-the city into a faction-based sandbox with destructible infrastructure,
-gang recruitment, autonomous vehicle patrols and an evolving economy.
+Join the Zaibatsu, Yakuza or Loonies in Downtown. Recruit a crew, protect your
+gang’s generators and hunt down getaway cars while rival players hunt you.
+Gang Warfare is an experimental multiplayer mode built on reG2.
 
-Gang Warfare expands multiplayer beyond traditional deathmatch while
-preserving the unpredictable behaviour of the game's native AI.
+## Your first contract
 
-## Current Features
-- **Downtown Only**
-- Three playable factions: Zaibatsu, Yakuza and Loonies.
-- Destructible and regenerating power generators.
-- Real-time faction power indicators.
-- Friendly-fire protection for faction infrastructure.
-- Interactive gang services through faction telephones.
-- Recruit armed henchmen.
-- Dispatch independent patrol cars and reinforcement vehicles.
-- Autonomous NPC pursuit and combat.
-- Optional police presence.
+1. Choose a gang when you join. Use `/gang` to see the available choices.
+2. Go to your faction’s mission phone and accept an interception contract.
+   The briefing and HUD arrow identify your target.
+3. Destroy the marked vehicle within **three minutes** to earn **$10,000**.
+   Taking out the driver alone won’t complete the contract. When you get
+   close, the driver can take off across town. Watch for a second getaway
+   after a crash, even if the target looks stuck.
+4. Use `/missionstatus` to check progress or `/missioncancel` to abandon the
+   job. Contracts are repeatable after a two-minute faction cooldown.
 
-## Development
+| Gang | Mission phone location (map blocks) |
+| --- | --- |
+| Zaibatsu | (234, 63, 3) |
+| Yakuza | (47, 158, 2) |
+| Loonies | (48, 23, 2) |
 
-Gang Warfare is currently in active experimental development.
-Future plans include repeatable missions, expanded economic systems,
-persistent gameplay and additional faction services.
+## Between contracts
 
-The goal is to reuse native engine systems wherever practical,
-preserving the freedom and unpredictable chaos of sandbox gameplay.
+- Use the **service phone** for paid recruits, patrol cars and reinforcement
+  vans. The **mission phone** handles interception jobs.
+- Recruit nearby allies with `/recruit` or the horn. Ride together as driver
+  and passenger or send an autonomous patrol into the streets.
+- Defend your gang’s three power generators. Rival attacks can temporarily
+  knock out services. The HUD shows remaining power as generators recover.
+- Check your affiliation with `/gangstatus` and faction scores with `/gangscore`.
+  Rival player kills earn faction points.
 
-This project builds upon the excellent work of the reG2 developers
-and contributors. The original project documentation follows below.
+## Start a Downtown playtest
 
----
-## Getting Started
+Use matching client and server builds from `experiment/gang-warfare`. Each
+player needs the original game data. See the [build instructions](#building)
+below. These Linux examples assume the executable is in `build_linux64`.
 
-Gang Warfare is enabled using the `--gang-warfare` server option.
-
-Example six-player server on Linux:
+### Host a six-player match
 
 ```bash
 ./build_linux64/reg2 \
@@ -54,6 +57,19 @@ Example six-player server on Linux:
   --fraglimit 50 \
   --port 27920
 ```
+
+### Connect from the same computer
+
+```bash
+./build_linux64/reg2 --data "$HOME/.local/share/reG2" \
+  --connect 127.0.0.1:27920 --name PlayerOne
+```
+
+Other players should replace `127.0.0.1` with the server address and choose
+their own names. For an open-ended driving test, replace the three match
+options `--gametype 1`, `--timelimit 30` and `--fraglimit 50` with
+`--rounds off --police 0`. Keep `--gang-warfare` enabled.
+
 ### Recommended Match Settings
 
 | Playstyle | Time Limit | Frag Limit |
@@ -69,12 +85,18 @@ Police are disabled by default. Add `--police` to enable them,
 or `--police 1` through `--police 6` to specify the maximum
 wanted level.
 
-Upon joining, select a faction and visit your gang's telephone
-to access available gang services.
+## Development
 
-A matching client build from this experimental branch is recommended.
+Getaway drivers use native road navigation, vehicle handling and recovery.
+Heavy traffic and tight corners can still delay them. When reporting a stuck
+driver, include the build, location, vehicle and what happened before the stop.
 
-##
+See the [development handoff](docs/gang-warfare.md) for implementation notes
+and multiplayer checks. Thanks to the reG2 developers and contributors.
+The original project documentation follows.
+
+---
+
 # reG2
 
 **reG2 is the definitive edition of GTA2 (Grand Theft Auto 2)**: the original 1999 game, rebuilt from its
