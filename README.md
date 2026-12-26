@@ -4,6 +4,53 @@
 
 # reG2 — Gang Warfare
 
+## Playtest Alpha 0.2.1 — Downtown
+
+**Downtown is now playable with faction-aware bots!**
+
+Start a match on your own or invite friends to join an ongoing
+gang war between the Zaibatsu, Yakuza and Loonies.
+
+### What's new
+
+- Faction-aware Hunter and Rammer bots.
+- Automatic team balancing without forcing human players to switch gangs.
+- Automatic bot replacement when players join or leave.
+- Native faction emblems on the TAB scoreboard.
+- Improved Loonies bot spawning and navigation accessibility.
+- Faction selection guidance when arena bots are present.
+
+### Hosting a match with bots
+
+Use the following server arguments to populate all six slots:
+
+    --map downtown-6p --players 6 --gang-warfare --arena hunter,rammer,hunter,rammer,hunter,rammer --timelimit 30 --fraglimit 50 --police 0 --port 27920
+
+For an open-ended sandbox session, replace the time and frag limits
+with `--rounds off`.
+
+### Automatic team balancing
+
+Choose freely. Bots will balance the gangs.
+
+When a human joins a full server, an arena bot temporarily steps
+aside. Once a faction is selected, the server automatically
+redistributes available arena bots to balance faction populations.
+
+Human players are never forced to change factions. Independent
+players are excluded from team balancing. Bots return after the
+player's reconnect reservation expires.
+
+### Playtest limitations
+
+- Downtown only.
+- Hunter and Rammer are the recommended faction-aware bot types.
+- Soldier targeting has not yet been adapted for Gang Warfare.
+- Friendly fire remains possible.
+- Perfect team balance depends on available arena bots.
+
+Use matching Alpha 0.2.1 client and server builds.
+
 Join the Zaibatsu, Yakuza or Loonies in Downtown. Recruit a crew, protect your
 gang’s generators and hunt down getaway cars while rival players hunt you.
 Gang Warfare is an experimental multiplayer mode built on reG2.
