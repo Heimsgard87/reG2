@@ -99,21 +99,43 @@ class FireEscape
 
 // The nearest of a kind (players: living ones, on foot if asked; cars: none on fire; pickups: weapons only, if asked;
 // with a walker, the ones it can walk to and hasn't given up on); NULL if none
-const net::BotView::Seen* Nearest(const net::BotView& v, net::BotView::Seen::Kind kind, float* pDist, bool weapons = false,
-                                  const net::BotWalker* walker = NULL, bool onFoot = false)
+const net::BotView::Seen* Nearest(
+    const net::BotView& v,
+    net::BotView::Seen::Kind kind,
+    float* pDist,
+    bool weapons = false,
+    const net::BotWalker* walker = NULL,
+    bool onFoot = false,
+    bool hostileOnly = false,
+    bool allowUnreachable = false)
 {
     const net::BotView::Seen* best = NULL;
     *pDist = 1e9f;
+
     for (const net::BotView::Seen& s : v.seen)
     {
+        if (hostileOnly &&
+            s.kind == net::BotView::Seen::kPlayer &&
+            v.IsFriendlyPlayer(s.player))
+        {
+            continue;
+        }
+
         const float d = hypotf(s.x - v.x, s.y - v.y);
-        if (s.kind == kind && d < *pDist && (kind != net::BotView::Seen::kPlayer || s.health > 0) && !OnFire(s) && (!weapons || s.weapon) && !(onFoot && s.inCar) &&
-            (!walker || (!walker->Skipped(s.id, v.frame) && walker->Reachable(v, s.x, s.y, s.z))))
+
+        if (s.kind == kind && d < *pDist &&
+            (kind != net::BotView::Seen::kPlayer || s.health > 0) &&
+            !OnFire(s) && (!weapons || s.weapon) &&
+            !(onFoot && s.inCar) &&
+            (!walker || (!walker->Skipped(s.id, v.frame) &&
+                         (allowUnreachable ||
+                          walker->Reachable(v, s.x, s.y, s.z)))))
         {
             *pDist = d;
             best = &s;
         }
     }
+
     return best;
 }
 
@@ -811,10 +833,16 @@ class SimpleBot : public DecidingBot
             return away;
         }
         float best = 0;
-        const net::BotView::Seen* target = Nearest(v, net::BotView::Seen::kPlayer, &best, false, &mWalker);
-        if (!target)
+        const net::BotView::Seen* target =
+            Nearest(v, net::BotView::Seen::kPlayer,
+                    &best, false, &mWalker, false, true);
+
+                if (!target)
         {
-            target = Nearest(v, net::BotView::Seen::kPlayer, &best); // nobody on its ways (a roof it can't see down from): at them anyway
+            target = Nearest(v, net::BotView::Seen::kPlayer,
+                             &best, false,
+                             v.gangWarfare ? &mWalker : nullptr,
+                             false, true, true);
         }
         const bool fists = v.guns == 0;
         if (mThrower.Holding() && target && Throwable(v.weapon))
@@ -830,7 +858,8 @@ class SimpleBot : public DecidingBot
             {
                 return best < 2.5f ? mWalker.Enter(v, target->id, Press(v, net::kBtnEnterExit)) : mWalker.Walk(v, target->id, target->x, target->y, target->z);
             }
-            target = Nearest(v, net::BotView::Seen::kPlayer, &best, false, &mWalker, true);
+            target = Nearest(v, net::BotView::Seen::kPlayer,
+                             &best, false, &mWalker, true, true);
         }
         mTargetDist = target ? best : -1;
         if (fists && target && best < 1.5f && target->id == mFightId)
@@ -1136,7 +1165,9 @@ class RamBot : public DecidingBot
         float bestScore = 1e9f, keptScore = 1e9f;
         for (const net::BotView::Seen& s : v.seen)
         {
-            if (s.kind != net::BotView::Seen::kPlayer || s.health <= 0)
+            if (s.kind != net::BotView::Seen::kPlayer ||
+            s.health <= 0 ||
+            v.IsFriendlyPlayer(s.player))
             {
                 continue;
             }
@@ -1186,7 +1217,8 @@ class RammerBot : public DecidingBot
     uint32_t Decide(const net::BotView& v) override
     {
         float enemy = 0;
-        Nearest(v, net::BotView::Seen::kPlayer, &enemy);
+        Nearest(v, net::BotView::Seen::kPlayer,
+        &enemy, false, NULL, false, true);
         mCommit.See(v);
         const bool armed = v.guns > 0;
         mNearAt = !v.car && armed && enemy <= 8 ? v.frame : mNearAt;
@@ -1220,7 +1252,8 @@ class HunterBot : public DecidingBot
     uint32_t Decide(const net::BotView& v) override
     {
         float enemy = 0, car = 0;
-        Nearest(v, net::BotView::Seen::kPlayer, &enemy);
+        Nearest(v, net::BotView::Seen::kPlayer,
+        &enemy, false, NULL, false, true);
         Nearest(v, net::BotView::Seen::kCar, &car);
         mCommit.See(v);
         // On foot with someone within 8 blocks lately: 5 s more on foot before a car (it walked off and came back)

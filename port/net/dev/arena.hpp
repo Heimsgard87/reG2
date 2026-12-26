@@ -23,7 +23,8 @@ class Arena
     {
         mNavMap.reset(); // made again for the next one
     }
-    void Think(const Snapshot& world, uint32_t tick); // each bot's buttons for the next tick
+    void Think(const Snapshot& world, uint32_t tick,
+           const std::vector<uint32_t>& friendlyMasks = {}); // each bot's buttons for the next tick
     uint32_t Buttons(int slot) const;
     void Bench(int slot, bool benched); // a benched bot stands aside, its slot a person's
     // "net: arena <slot> <brain> frags F deaths D near N dealt H cars C pickups P", its stuck meter's line, and the

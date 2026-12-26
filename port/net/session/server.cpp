@@ -1152,9 +1152,36 @@ void net::Server::SetNextInputs(const Snapshot& world)
 {
     const uint32_t next = mTick + 1;
     if (mArena.Count() && mStarted)
+{
+    std::vector<uint32_t> friendlyMasks;
+
+    if (mConfig.game.gangWarfare)
     {
-        mArena.Think(world, mTick);
+        friendlyMasks.resize(mArena.Count(), 0);
+
+        for (size_t i = 0; i < friendlyMasks.size(); i++)
+        {
+            const Slot& bot = mSlots[i];
+
+            if (!bot.used || bot.peer != kArenaPeer ||
+                bot.gangAffiliation == "independent")
+            {
+                continue;
+            }
+
+            for (size_t j = 0; j < mSlots.size() && j < 32; j++)
+            {
+                if (j != i && mSlots[j].used &&
+                    mSlots[j].gangAffiliation == bot.gangAffiliation)
+                {
+                    friendlyMasks[i] |= 1u << j;
+                }
+            }
+        }
     }
+
+    mArena.Think(world, mTick, friendlyMasks);
+}
     for (size_t i = 0; i < mSlots.size(); i++)
     {
         Slot& s = mSlots[i];

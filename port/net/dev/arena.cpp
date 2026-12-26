@@ -129,7 +129,9 @@ bool net::Arena::Start(const std::vector<std::string>& brains, uint32_t seed, st
     return true;
 }
 
-void net::Arena::Think(const Snapshot& world, uint32_t tick)
+void net::Arena::Think(
+    const Snapshot& world, uint32_t tick,
+    const std::vector<uint32_t>& friendlyMasks)
 {
     if (!mNavMap)
     {
@@ -159,6 +161,8 @@ void net::Arena::Think(const Snapshot& world, uint32_t tick)
         if (bot.brain || tick % kBotDecisionTicks == 0)
         {
             FillBotView(mView, world, (int)i, tick, mNavMap.get());
+            mView.friendlyPlayers = i < friendlyMasks.size() ? friendlyMasks[i] : 0;
+            mView.gangWarfare = !friendlyMasks.empty();
             mView.stats = &bot.nav;
             mView.pickups = &mPickups;
             // What a client's snapshots would have: every player and train, the rest within its area (server.hpp)

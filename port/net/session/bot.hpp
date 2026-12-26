@@ -47,7 +47,7 @@ struct BotView
     int guns = 0; // the weapons it has ammo for (on foot)
     uint32_t gunMask = 0; // bit w: ammo for weapon w (0..14)
     struct Seen
-    {
+        {
         enum Kind
         {
             kPlayer,
@@ -72,6 +72,15 @@ struct BotView
     const engine::NavMap* map = nullptr;
     const std::vector<engine::PickupSpot>* pickups = nullptr; // the weapon pickups its own game has (the map's spots)
     BotNavStats* stats = nullptr; // counted into when set (arena bots)
+
+            uint32_t friendlyPlayers = 0;
+    bool gangWarfare = false;
+
+    bool IsFriendlyPlayer(int player) const
+    {
+        return player >= 0 && player < 32 &&
+               (friendlyPlayers & (1u << player)) != 0;
+    }
 };
 
 class BotBrain
