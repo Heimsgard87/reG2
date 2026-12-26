@@ -73,7 +73,7 @@ struct BotView
     const std::vector<engine::PickupSpot>* pickups = nullptr; // the weapon pickups its own game has (the map's spots)
     BotNavStats* stats = nullptr; // counted into when set (arena bots)
 
-            uint32_t friendlyPlayers = 0;
+    uint32_t friendlyPlayers = 0;
     bool gangWarfare = false;
 
     bool IsFriendlyPlayer(int player) const
