@@ -363,6 +363,7 @@ void net::Server::MakeRoom(int slot)
 {
     Slot& s = mSlots[slot];
     const std::string name = s.name;
+        engine::SetArenaBotSpawnSlot(slot, false);
     if (s.peer == kArenaPeer)
     {
         mArena.Bench(slot, true);
@@ -402,6 +403,7 @@ void net::Server::RecallArenaBots()
         s.peer = kArenaPeer;
         s.name = "bot" + std::to_string(i);
         mArena.Bench(i, false);
+        engine::SetArenaBotSpawnSlot(i, mConfig.game.gangWarfare);
         engine::PutInGame(i, true);
         engine::SetPlayerName(i, s.name.c_str());
         if (mConfig.game.gangWarfare)
@@ -491,10 +493,11 @@ void net::Server::OnHello(uint32_t peer, BitReader& r)
         {
             refused = false;
             if (slot == room)
-            {
-                MakeRoom(room);
-            }
-            Slot& s = mSlots[slot];
+        {
+            MakeRoom(room);
+        }
+        engine::SetArenaBotSpawnSlot(slot, false);
+        Slot& s = mSlots[slot];
             const bool stillIn = back >= 0 && s.used; // its old connection hasn't timed out: dropped, the player stays
             if (stillIn)
             {
@@ -949,6 +952,11 @@ void net::Server::StartGameOnce()
     {
         // Every slot starts a game with a fresh score and HUD, a map change's new game too: one away comes back to
         // this game's, not the last one's
+        engine::SetArenaBotSpawnSlot(
+            (int)i,
+            mConfig.game.gangWarfare &&
+            mSlots[i].used &&
+            mSlots[i].peer == kArenaPeer);
         engine::FreshScores((int)i);
         if (!mSlots[i].used)
         {
@@ -1748,6 +1756,7 @@ void net::Server::Kick(int slot)
     printf("net: player %d (%s) kicked\n", slot, s.name.c_str());
     mRounds.Left(slot);
     const std::string name = s.name;
+    engine::SetArenaBotSpawnSlot(slot, false);
     s = Slot(); // the name isn't kept for a return
     if (!engine::MapChangePending())
     {

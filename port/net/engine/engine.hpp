@@ -265,6 +265,7 @@ std::string SpawnStats(); // for the log: the ambient traffic and peds, the movi
 void SetPlayerName(int slot, const char* name);
 bool SetPlayerRemap(int slot, int remap);
 bool SetPlayerFaction(int slot, int remap, const char* gangName);
+void SetArenaBotSpawnSlot(int slot, bool enabled);
 int GangCombatOwnerSlot(Ped* ped);
 void LogGangRestartZones();
 bool ConfigureGang(const char* gangName, int remap, int streetWeapon);

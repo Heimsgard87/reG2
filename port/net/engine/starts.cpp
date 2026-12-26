@@ -21,6 +21,7 @@ namespace
 {
 const u8 kRestartZone = 0x10;
 const int kMostZones = 40; // as many as Map_0x370::GetNextZoneOfTypeRoundRobin turns through
+uint32_t sArenaBotSpawnSlots = 0;
 
 // The map's restart zones in order, without moving the game's turn (its round robin is the script's and the respawns')
 std::vector<gmp_map_zone*> RestartZones()
@@ -107,7 +108,7 @@ std::vector<net::SpawnPlace> OtherPlayers(int slot)
 // <zone> in turn), and of the next ones
 bool StartBlock(Ped* ped, gmp_map_zone* zone, s32* x, s32* y, s32* z)
 {
-    const int slot = SlotOf(NULL, ped);
+                    const int slot = SlotOf(NULL, ped);
 
     // Gang Warfare: respect the selected faction restart zone.
     if (net::engine::GangWarfareEnabled() && slot >= 0 && ped && ped->mpGang && zone)
@@ -115,6 +116,26 @@ bool StartBlock(Ped* ped, gmp_map_zone* zone, s32* x, s32* y, s32* z)
         // Relocate the Downtown Loonies restart area.
         if (std::memcmp(ped->mpGang->mName, "loon", 4) == 0 && zone->ContainsPoint(40, 44))
         {
+            // Alternative restart area for arena bots only.
+            if (slot < 32 && (sArenaBotSpawnSlots & (1u << slot)))
+            {
+                int bx = 0, by = 0, bz = 0;
+
+                if (net::SpawnBlock(
+                        {net::SpawnZone {47, 26, 3, 3}},
+                        0, slot, MapGround(), &bx, &by, &bz) &&
+                    bz == 1)
+                {
+                    *x = bx;
+                    *y = by;
+                    *z = bz;
+
+                    printf("gang: arena bot %d Loonies restart at (%d,%d,%d)\n",
+                           slot, bx, by, bz + 1);
+
+                    return true;
+                }
+            }
             int bx = 0, by = 0, bz = 0;
             int groundZ = 0;
 
@@ -226,4 +247,21 @@ void net::engine::InstallStarts(bool on)
 {
     gPortExtraPlayerPeds = on ? ExtraPlayerPeds : NULL;
     gPortSpawnBlock = on ? StartBlock : NULL;
+}
+
+void net::engine::SetArenaBotSpawnSlot(int slot, bool enabled)
+{
+    if (slot < 0 || slot >= 32)
+    {
+        return;
+    }
+
+    if (enabled)
+    {
+        sArenaBotSpawnSlots |= 1u << slot;
+    }
+    else
+    {
+        sArenaBotSpawnSlots &= ~(1u << slot);
+    }
 }
