@@ -251,7 +251,12 @@ bool net::Server::Start(const ServerConfig& config, std::string* error)
         mSlots[i].used = true; // no peer: the arena's
         mSlots[i].peer = kArenaPeer;
         mSlots[i].name = "bot" + std::to_string(i);
+        if (mConfig.game.gangWarfare)
+        {
+            mSlots[i].gangAffiliation = kGangChoices[i % 3].name;
+        }
     }
+
     std::vector<std::string> mapNames, titles;
     for (const MapFiles& m : mConfig.voteMaps)
     {
@@ -399,6 +404,19 @@ void net::Server::RecallArenaBots()
         mArena.Bench(i, false);
         engine::PutInGame(i, true);
         engine::SetPlayerName(i, s.name.c_str());
+        if (mConfig.game.gangWarfare)
+        {
+            const GangChoice& choice = kGangChoices[i % 3];
+            s.gangAffiliation = choice.name;
+
+            if (engine::SetPlayerFaction(
+                    i, choice.remap, choice.engineName))
+            {
+                engine::PutInGame(i, false);
+                s.gangDeployed = engine::SetPlayerFaction(
+                    i, choice.remap, choice.engineName);
+            }
+}
         printf("net: %s is back as player %d\n", s.name.c_str(), i);
         Notice(-1, s.name + " joined");
     }
