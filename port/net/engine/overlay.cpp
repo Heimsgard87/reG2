@@ -61,6 +61,7 @@ std::vector<FactionMenuLine> gFactionChoices;
 int gFactionCursor = -1;
 bool gFactionMenuIsPhone = false;
 bool gFactionMenuIsContracts = false;
+bool gShowGangBalanceHint = false;
 int gGangPowerLevel = -1;
 int gGangPowerIcon = -1;
 bool gGangScoresVisible = false;
@@ -159,10 +160,12 @@ void net::engine::SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
     int cursor,
     bool phoneMenu,
-    bool contractsMenu)
+    bool contractsMenu,
+    bool showBalanceHint)
 {
     gFactionMenuIsPhone = phoneMenu;
     gFactionMenuIsContracts = contractsMenu;
+    gShowGangBalanceHint = showBalanceHint && !phoneMenu && !contractsMenu;
     gFactionCursor = cursor;
     gFactionChoices.resize(choices.size());
 
@@ -505,7 +508,14 @@ const s32 right = left + menuWidth;
         y += lineHeight + 12;
     }
 
-    y += lineHeight;
+    if (gShowGangBalanceHint)
+    {
+        y = DrawCentredWrapped(L"Choose freely. Bots will balance the gangs.", w, y, lineHeight);
+    }
+    else
+    {
+        y += lineHeight;
+    }
 
         return DrawCentredWrapped(
         gFactionMenuIsPhone

@@ -318,7 +318,8 @@ void SetFactionMenu(
     const std::vector<FactionMenuRow>& choices,
     int cursor,
     bool phoneMenu = false,
-    bool contractsMenu = false);
+    bool contractsMenu = false,
+    bool showBalanceHint = false);
 
 int GangMenuIndex(const char* gangName);
 void SetNetBanner(const std::string& text);

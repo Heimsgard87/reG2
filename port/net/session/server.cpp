@@ -1922,6 +1922,71 @@ void net::Server::PrintStats(const Snapshot& world)
            mStats.inArea ? 100.0 * mStats.fresh / mStats.inArea : 100.0, mStats.cut, used * 300, mStats.unsent ? "; some didn't fit at all" : "");
     mStats = Stats();
 }
+void net::Server::BalanceGangBots()
+{
+    if (!mConfig.game.gangWarfare || !mStarted || engine::MapChangePending() || !mArena.Count())
+    {
+        return;
+    }
+
+    // The first three choices are the factions used at arena startup and recall.
+    int counts[3] = {};
+    for (const Slot& s : mSlots)
+    {
+        if (!s.used || s.gangAffiliation == "independent")
+        {
+            continue;
+        }
+        for (int team = 0; team < 3; ++team)
+        {
+            if (s.gangAffiliation == kGangChoices[team].name)
+            {
+                ++counts[team];
+                break;
+            }
+        }
+    }
+
+    int to = 0;
+    for (int team = 1; team < 3; ++team)
+    {
+        if (counts[team] < counts[to])
+        {
+            to = team;
+        }
+    }
+
+    // One successful move per tick. Try other bots if a ped is temporarily unavailable.
+    // A human-only majority must not prevent a smaller team from donating a bot.
+    const GangChoice& target = kGangChoices[to];
+    for (int size = (int)mSlots.size(); size >= counts[to] + 2; --size)
+    {
+        for (int from = 0; from < 3; ++from)
+        {
+            if (counts[from] != size)
+            {
+                continue;
+            }
+            for (int i = mArena.Count() - 1; i >= 0; --i)
+            {
+                Slot& bot = mSlots[i];
+                if (!bot.used || bot.peer != kArenaPeer || bot.gangAffiliation != kGangChoices[from].name)
+                {
+                    continue;
+                }
+                // Keep the current life and score. The next normal spawn uses the new faction.
+                if (engine::SetPlayerFaction(i, target.remap, target.engineName))
+                {
+                    printf("gang: balance slot %d from %s to %s\n", i, bot.gangAffiliation.c_str(), target.engineName);
+                    bot.gangAffiliation = target.name;
+                    bot.gangDeployed = true;
+                    return;
+                }
+            }
+        }
+    }
+}
+
 void net::Server::MaintainGangFactions()
 {
     if (!mConfig.game.gangWarfare || !mStarted || engine::MapChangePending())
@@ -2183,6 +2248,7 @@ void net::Server::Frame()
     MaintainGangFactions();
     PollTransport();
     RecallArenaBots();
+    BalanceGangBots();
     mProbe.Tests(mTick, (int)mSlots.size());
 
     if (mConfig.game.gangWarfare &&

@@ -132,6 +132,7 @@ class Server
     void SetNextInputs(const Snapshot& world);
     void RunRounds(const Snapshot& world); // the round flow's tick and what it asks for
     void MaintainGangFactions();
+    void BalanceGangBots();
     void RunGangRecruitment();
     void TryGangRecruitment(int slot, bool notify);
     void OnGangFrag(int killer, int victim);

@@ -2482,9 +2482,14 @@ if (!choosingFaction && GangPhoneMenuActive())
 }
 else
 {
+    // Use the same arena-bot marker as the scoreboard, only for current remote players.
+    const bool hasArenaBot = choosingFaction &&
+        std::any_of(players.begin(), players.end(), [](const engine::PlayerRow& row) {
+            return !row.you && row.ping == -2;
+        });
     engine::SetFactionMenu(
         factionRows,
-        choosingFaction ? mFactionCursor : -1);
+        choosingFaction ? mFactionCursor : -1, false, false, hasArenaBot);
 }
 }
 
