@@ -2162,12 +2162,18 @@ void net::Client::ShowRound()
     const engine::Round& r = engine::CurrentRound();
     const Snapshot& snap = mReceived[mLatestTick % kRing];
     std::vector<ScoreRow> rows;
+    const bool showGangs = engine::GangWarfareEnabled();
+    int gangBySlot[kMaxPlayers] = {};
     for (const EntityState& e : snap.entities)
     {
         int p = 0;
         uint32_t b = 0;
         if (engine::PlayerOf(e, &p, &b))
         {
+            if (showGangs && p >= 0 && p < kMaxPlayers)
+            {
+                gangBySlot[p] = engine::PlayerGang(e);
+            }
             rows.push_back(ScoreRow{p, engine::PlayerFrags(e), engine::PlayerDeaths(e), engine::TagSeconds(p), engine::PlayerPoints(e), engine::PlayerMoney(e)});
         }
     }
@@ -2309,6 +2315,17 @@ void net::Client::ShowRound()
         const int ping = !you ? PeerPing(row.slot) : mConnected && mPingShown ? (int)mPingShown : -1;
         players.push_back({row.slot, engine::PlayerName(row.slot), score, row.money, row.frags, row.deaths, ping, you, engine::PlayerWasted(row.slot),
                            row.slot < 32 && (mChatting >> row.slot & 1), ready});
+        if (showGangs && row.slot >= 0 && row.slot < kMaxPlayers && gangBySlot[row.slot] != 0)
+        {
+            for (const FactionMenuChoice& choice : kFactionMenuChoices)
+            {
+                if (engine::GangMenuIndex(choice.engineName) == gangBySlot[row.slot])
+                {
+                    players.back().gangIcon = choice.icon;
+                    break;
+                }
+            }
+        }
     }
     std::stable_sort(players.begin(), players.end(), [](const engine::PlayerRow& a, const engine::PlayerRow& b) { return a.score > b.score; });
     engine::SetStandings(players, mGameType);

@@ -169,13 +169,13 @@ bool Cyan(int slot)
 
 // The player's name in its HUD colour, cut to <width>, half transparent while dead, then a square in its colour when no
 // font remap has it; where the name's line goes on
-s32 Name(const net::engine::PlayerRow& row, s32 y, s32 width)
+s32 Name(const net::engine::PlayerRow& row, s32 nameX, s32 y, s32 width)
 {
     wchar_t w[24];
     Widen(row.name, w, sizeof(w) / sizeof(w[0]));
     Fit(w, width);
-    Draw(w, kNameX, kNameX, y, NameRemap(row.slot), row.dead ? kHalfAlpha : 0);
-    const s32 right = kNameX + Width(w);
+    Draw(w, nameX, nameX, y, NameRemap(row.slot), row.dead ? kHalfAlpha : 0);
+    const s32 right = nameX + Width(w);
     if (Cyan(row.slot))
     {
         const s32 x = right + kSquareGap, size = kSquareSize;
@@ -313,8 +313,14 @@ bool net::engine::DrawScoreboard()
         col.right = right;
         right -= w + kColumnGap;
     }
-    const s32 nameSpace = right - kNameX;
-    Text("Player", kNameX, headingsY);
+#if defined(GTA2_PORT_SDL)
+    const bool showGangs = GangWarfareEnabled();
+#else
+    const bool showGangs = false;
+#endif
+    const s32 nameX = kNameX + (showGangs ? kRowStep + 4 : 0);
+    const s32 nameSpace = right - nameX;
+    Text("Player", nameX, headingsY);
     for (const Column& col : columns)
     {
         RightText(col.heading, col.right, headingsY);
@@ -327,9 +333,29 @@ bool net::engine::DrawScoreboard()
         {
             Fill(kLeft + 4, y + kTextMiddle - kRowStep / 2, kRight - 4, y + kTextMiddle + kRowStep / 2, kYouColour);
         }
+#if defined(GTA2_PORT_SDL)
+        if (showGangs && row.gangIcon >= 0)
+        {
+            const Fix16 iconScale =
+                gViewCamera->mUiScale * (Fix16(4) / Fix16(5));
+
+            DrawFigure(
+                sprite_types_enum::user_6,
+                row.gangIcon,
+                PortUiX(Fix16(kNameX + kRowStep / 2)),
+                PortUiY(Fix16(y + kTextMiddle)),
+                Ang16(0),
+                iconScale,
+                palette_types_enum::sprites_2,
+                0,
+                0,
+                0,
+                false);
+        }
+#endif
         const std::string status = Status(row);
         const s32 after = (status.empty() ? 0 : 10 + Width(status)) + (Cyan(row.slot) ? kSquareGap + kSquareSize : 0);
-        const s32 nameRight = Name(row, y, std::min(kNameWidth, nameSpace - after));
+        const s32 nameRight = Name(row, nameX, y, std::min(kNameWidth, nameSpace - after));
         Text(status, nameRight + 10, y);
         for (const Column& col : columns)
         {
