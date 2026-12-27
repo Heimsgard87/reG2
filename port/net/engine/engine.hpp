@@ -52,7 +52,8 @@ enum class GangCarAction
 {
     Locate,
     Park,
-    Resume
+    Resume,
+    Drill
 };
 
 std::string GangTestCarStatus(

@@ -1499,6 +1499,7 @@ if (accepted && s.used && s.peer != kArenaPeer)
     // Experimental vehicle tracking and patrol controls.
     if (mConfig.game.gangWarfare &&
         (text == "/gangcars" ||
+         text == "/gangcar drill" ||
          text == "/gangcarpark" ||
          text == "/gangcarresume"))
     {
@@ -1507,7 +1508,11 @@ if (accepted && s.used && s.peer != kArenaPeer)
             engine::GangCarAction action =
                 engine::GangCarAction::Locate;
 
-            if (text == "/gangcarpark")
+            if (text == "/gangcar drill")
+            {
+                action = engine::GangCarAction::Drill;
+            }
+            else if (text == "/gangcarpark")
             {
                 action = engine::GangCarAction::Park;
             }
