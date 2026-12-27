@@ -35,6 +35,13 @@ struct GangTestCarRecord
     u32 carId = 0;
     long long retireAfterUs = 0;
 
+    bool parked = false;
+    bool recovering = false;
+    u32 otherCarId = 0;
+    int attempts = 0;
+    long long readyUs = 0;
+    long long entryUntilUs = 0;
+
     GangTestPassenger passengers[kGangTestMaxPassengers];
 };
 
@@ -91,6 +98,132 @@ bool EmptyAndAwayFromPlayers(Car* car)
     return true;
 }
 
+Car* FleetCar(u32 id)
+{
+    Car* car = gCar_BC_Pool ? gCar_BC_Pool->mPool.mpPrev : nullptr;
+    while (car && (u32)car->mCarId != id)
+    {
+        car = car->mpNext;
+    }
+    return car;
+}
+
+// Only issue an entry order. Native AI owns movement, doors and seating.
+void RecoverDriver(GangTestCarRecord& unit, Ped* driver)
+{
+    using namespace net::engine;
+    if (unit.parked || !driver || driver->isDead() || driver->mPlayer ||
+        driver->get_occupation() != ped_ocupation_enum::gang_driver_42)
+    {
+        return;
+    }
+
+    const auto goal = driver->get_objective();
+    const auto ai = driver->mInternalObjective;
+    const bool fighting = driver->mInternalObjectiveStatus == objective_status::not_finished_0 &&
+                          (ai == objectives_enum::kill_char_on_foot_20 ||
+                          ai == objectives_enum::kill_char_any_means_19 ||
+                          ai == objectives_enum::punch_char_23 || ai == objectives_enum::destroy_car_59);
+    const long long now = GameNowUs();
+    if (Car* car = driver->mCar)
+    {
+        unit.readyUs = 0;
+        if (car->mDriver != driver || InCarTransition(driver))
+        {
+            return;
+        }
+        if ((u32)car->mCarId != unit.carId)
+        {
+            if (unit.otherCarId != (u32)car->mCarId)
+            {
+                unit.otherCarId = (u32)car->mCarId;
+                printf("gang recovery: driver %d driving %u instead of %u\n",
+                       unit.driverId, (unsigned)unit.otherCarId, (unsigned)unit.carId);
+            }
+            return;
+        }
+        unit.otherCarId = 0;
+        if (driver->mPedState1 != ped_state_1::in_car_10 || !car->mAI || IsWrecked(car) ||
+            car->IsDespawning() || car->IsMarkedForDespawn() || car->mDamageLevel >= 3)
+        {
+            return;
+        }
+        unit.attempts = 0;
+        unit.entryUntilUs = 0;
+        if (goal == objectives_enum::patrol_in_car_43)
+        {
+            unit.recovering = false;
+            return;
+        }
+        if (unit.recovering && !fighting &&
+            (goal == objectives_enum::no_obj_0 || goal == objectives_enum::enter_car_as_driver_35 ||
+             goal == objectives_enum::wait_in_car_27))
+        {
+            driver->SetObjective(objectives_enum::patrol_in_car_43);
+            car->ClearAIHalted();
+            unit.recovering = false;
+            printf("gang recovery: driver %d resumed patrol in %u\n", unit.driverId, (unsigned)unit.carId);
+        }
+        return;
+    }
+
+    if (!driver->mGameObject || AtCarDoor(driver) || driver->mPedState2 == ped_state_2::ped2_at_car_door_17)
+    {
+        unit.readyUs = 0;
+        return;
+    }
+    if (!unit.recovering)
+    {
+        printf("gang recovery: driver %d on foot from %u, objective %d, internal %d\n",
+               unit.driverId, (unsigned)unit.carId, (int)goal, (int)ai);
+        unit.recovering = true;
+    }
+    Car* car = FleetCar(unit.carId);
+    bool available = car && car->mCarSprite && !car->mDriver && !IsWrecked(car) &&
+                     !car->IsDespawning() && !car->IsMarkedForDespawn() && car->mDamageLevel < 3 &&
+                     car->GetVelocity() == Fix16(0) &&
+                     Near(car->mCarSprite, driver->get_cam_x().mValue, driver->get_cam_y().mValue, Fix16(16).mValue);
+    for (int i = 0; available && i < MAX_PLAYERS; ++i)
+    {
+        Ped* player = InGamePed(i);
+        if (player && (player->mCar == car || player->mTargetToEnter == car || player->mTargetObjectiveCar == car))
+        {
+            available = false;
+        }
+    }
+
+    if (unit.entryUntilUs && goal == objectives_enum::enter_car_as_driver_35 && car && driver->mTargetObjectiveCar == car)
+    {
+        if (!available || fighting || now >= unit.entryUntilUs)
+        {
+            driver->SetObjective(objectives_enum::no_obj_0);
+            unit.entryUntilUs = 0;
+            printf("gang recovery: driver %d stopped approach to %u\n", unit.driverId, (unsigned)unit.carId);
+        }
+        return;
+    }
+    unit.entryUntilUs = 0;
+    if (!available || fighting || InCarTransition(driver) || unit.attempts >= 3 ||
+        (goal != objectives_enum::no_obj_0 && goal != objectives_enum::patrol_in_car_43 &&
+         !(goal == objectives_enum::kill_char_any_means_19 && driver->mObjectiveStatus != objective_status::not_finished_0)))
+    {
+        unit.readyUs = 0;
+        return;
+    }
+    if (!unit.readyUs)
+    {
+        unit.readyUs = now + 5000000LL;
+    }
+    else if (now >= unit.readyUs)
+    {
+        unit.readyUs = 0;
+        unit.entryUntilUs = now + 15000000LL;
+        ++unit.attempts;
+        StartEntering(driver, car, false);
+        printf("gang recovery: driver %d returning to %u (attempt %d)\n", unit.driverId, (unsigned)unit.carId, unit.attempts);
+    }
+}
+
 void RefreshFleet()
 {
     using namespace net::engine;
@@ -108,11 +241,7 @@ void RefreshFleet()
             continue;
         }
 
-        Car* car = gCar_BC_Pool->mPool.mpPrev;
-        while (car && (u32)car->mCarId != unit.carId)
-        {
-            car = car->mpNext;
-        }
+        Car* car = FleetCar(unit.carId);
         if (!car || IsWrecked(car))
         {
             for (GangTestCarSelection& selection : gGangTestCarSelections)
@@ -489,7 +618,7 @@ std::string net::engine::GangTestCarStatus(int slot, GangCarAction action)
         return "No test vehicle dispatched.";
     }
 
-    const GangTestCarRecord& record = gGangTestCarRecords[selection.index];
+    GangTestCarRecord& record = gGangTestCarRecords[selection.index];
 
     if (record.generation != GameGeneration())
     {
@@ -547,12 +676,16 @@ std::string net::engine::GangTestCarStatus(int slot, GangCarAction action)
 
     if (action == GangCarAction::Park)
     {
+        record.parked = true;
+        record.recovering = false;
         driver->SetObjective(objectives_enum::wait_in_car_27);
 
         printf("gang vehicle: patrol paused\n");
     }
     else if (action == GangCarAction::Resume)
     {
+        record.parked = false;
+        record.recovering = false;
         driver->SetObjective(objectives_enum::patrol_in_car_43);
 
         car->ClearAIHalted();
@@ -600,33 +733,35 @@ void net::engine::MaintainGangTestCars()
             continue;
         }
 
+        // Look for rival gang members while patrolling.
+        Ped* patrolDriver = gPedManager->PedById(record.driverId);
+
+        RecoverDriver(record, patrolDriver);
+        if (!record.parked && patrolDriver && !patrolDriver->isDead() && patrolDriver->mpGang && patrolDriver->mpGang->mUsed && patrolDriver->mCar &&
+            !InCarTransition(patrolDriver) && patrolDriver->mCar->mDriver == patrolDriver &&
+            (u32)patrolDriver->mCar->mCarId == record.carId && !patrolDriver->mCar->IsDespawning() && patrolDriver->mCar->mAI &&
+            patrolDriver->get_objective() == objectives_enum::patrol_in_car_43)
+        {
+            Ped* target = patrolDriver->FindGangPatrolTarget();
+
+            if (target && target != patrolDriver && !target->isDead() && target->mpGang && target->mpGang->mUsed &&
+                target->mCar != patrolDriver->mCar && memcmp(target->mpGang->mName, patrolDriver->mpGang->mName, 4) != 0)
+            {
+                patrolDriver->SetObjective2(objectives_enum::no_obj_0);
+
+                patrolDriver->SetObjective(objectives_enum::kill_char_any_means_19);
+
+                patrolDriver->set_objective_target_ped(target);
+
+                printf("gang vehicle: driver %d pursuing rival %d\n", record.driverId, (int)target->get_id());
+            }
+        }
+
         for (GangTestPassenger& seat : record.passengers)
         {
             if (!seat.id || seat.deployed)
             {
                 continue;
-            }
-            // Look for rival gang members while patrolling.
-            Ped* patrolDriver = gPedManager->PedById(record.driverId);
-
-            if (patrolDriver && !patrolDriver->isDead() && patrolDriver->mpGang && patrolDriver->mpGang->mUsed && patrolDriver->mCar &&
-                !InCarTransition(patrolDriver) && patrolDriver->mCar->mDriver == patrolDriver &&
-                (u32)patrolDriver->mCar->mCarId == record.carId && !patrolDriver->mCar->IsDespawning() && patrolDriver->mCar->mAI &&
-                patrolDriver->get_objective() == objectives_enum::patrol_in_car_43)
-            {
-                Ped* target = patrolDriver->FindGangPatrolTarget();
-
-                if (target && target != patrolDriver && !target->isDead() && target->mpGang && target->mpGang->mUsed &&
-                    target->mCar != patrolDriver->mCar && memcmp(target->mpGang->mName, patrolDriver->mpGang->mName, 4) != 0)
-                {
-                    patrolDriver->SetObjective2(objectives_enum::no_obj_0);
-
-                    patrolDriver->SetObjective(objectives_enum::kill_char_any_means_19);
-
-                    patrolDriver->set_objective_target_ped(target);
-
-                    printf("gang vehicle: driver %d pursuing rival %d\n", record.driverId, (int)target->get_id());
-                }
             }
 
             Ped* passenger = gPedManager->PedById(seat.id);
