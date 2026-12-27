@@ -24,7 +24,7 @@ gang war between the Zaibatsu, Yakuza and Loonies.
 
 Use the following server arguments to populate all six slots:
 
-    --map downtown-6p --players 6 --gang-warfare --arena hunter,rammer,hunter,rammer,hunter,rammer --timelimit 30 --fraglimit 50 --police 0 --port 27920
+    --map downtown-6p --players 6 --gang-warfare --arena hunter,rammer,hunter,rammer,hunter,rammer --timelimit 30 --fraglimit 50 --port 27920
 
 For an open-ended sandbox session, replace the time and frag limits
 with `--rounds off`.
