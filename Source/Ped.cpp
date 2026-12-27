@@ -3762,8 +3762,16 @@ void Ped::UpdateFacingAngle()
                 this->mTargetFacingAngle = Fix16::atan2_fixed(this->mCam.y - this->mMoveTargetY, this->mCam.x - this->mMoveTargetX);
             }
 
-            if (this->mPedState2 == ped_state_2::running_to_target_2)
+                        if (this->mPedState2 == ped_state_2::running_to_target_2)
             {
+#if defined(GTA2_NET_PLAY)
+                // A follower can still be in a car when its leader starts running.
+                // Wait for the on-foot body before applying velocity or repulsion.
+                if (!mGameObject && net::engine::GangWarfareEnabled())
+                {
+                    return;
+                }
+#endif
                 this->mTargetFacingAngle = Fix16::atan2_fixed(this->mMoveTargetY - this->mCam.y, this->mMoveTargetX - this->mCam.x);
 
                 if (sKeepPaceWithTarget && this->mInternalTargetPed && gDistanceToTarget < kFpThreeSixteenths &&
