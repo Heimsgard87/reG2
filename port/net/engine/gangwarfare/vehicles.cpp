@@ -190,6 +190,9 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
     {
         return false;
     }
+    // Space out starts, independently of how long each walk takes.
+    constexpr long long kBoardGapUs = 500000;
+    constexpr long long kBoardRetryUs = 500000;
     const long long now = GameNowUs();
     const bool ready = unit.recovering && !unit.parked && driver && !driver->isDead() &&
                        !driver->mPlayer && driver->mCar == car && car->mDriver == driver &&
@@ -215,10 +218,11 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
     const bool report = gather && !unit.waitUntilUs;
     bool pending = false;
     bool busyDoor = false;
+    int walking = 0;
+    bool targeted[4] = {};
     GangTestPassenger* next = nullptr;
     Ped* walker = nullptr;
-    // One native passenger approach at a time. Rotate after each order
-    // so a failed walk cannot starve the remaining passengers.
+    // Rotate after each order so a failed walk cannot starve the others.
     for (int offset = 0; offset < kGangTestMaxPassengers; ++offset)
     {
         GangTestPassenger& seat = unit.passengers[(unit.boardCursor + offset) % kGangTestMaxPassengers];
@@ -277,7 +281,6 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
             seat.approaching = false;
             seat.retryUs = 0;
             seat.approachUntilUs = 0;
-            unit.nextBoardUs = now + 250000LL;
             printf("gang crew: passenger %d reboarded %u\n", seat.id, (unsigned)unit.carId);
             continue;
         }
@@ -302,20 +305,26 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
         {
             // AtCarDoor and seated states returned above. Only cancel
             // our own walk, never a native boarding animation.
-            const bool stalled = now >= seat.approachUntilUs || p->mObjectiveStatus == objective_status::failed_2;
+            const bool failed = p->mObjectiveStatus == objective_status::failed_2;
+            const bool stalled = now >= seat.approachUntilUs || failed;
             if (!gather || CrewFighting(p) || freeSeats <= 0 || stalled)
             {
                 p->SetObjective(objectives_enum::no_obj_0);
                 seat.approaching = false;
-                seat.retryUs = now + 2000000LL;
-                unit.nextBoardUs = now + 250000LL;
+                seat.retryUs = now + kBoardRetryUs;
                 pending |= gather && nearby && freeSeats > 0;
                 printf("gang queue: passenger %d released on %u (%s)\n", seat.id, (unsigned)unit.carId,
-                       !gather ? "wait ended" : stalled ? "failed or stalled" : "interrupted");
+                       !gather ? "wait ended" : failed ? "native failure" : stalled ? "walk timeout" : "interrupted");
             }
             else
             {
-                busyDoor = true;
+                // A walker reserves capacity but can share the approach.
+                ++walking;
+                const unsigned door = (unsigned)p->mTargetCarDoor;
+                if (door < 4)
+                {
+                    targeted[door] = true;
+                }
                 --freeSeats;
                 pending = true;
             }
@@ -365,13 +374,35 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
     }
     if (next && !busyDoor && freeSeats > 0 && now >= unit.nextBoardUs && car->GetVelocity() == Fix16(0))
     {
+        // StartEntering defaults passengers to door 1. Prefer a different
+        // passenger door for each walker. Door 0 belongs to the driver.
+        const int doors = car->GetDoorCount();
+        if (doors < 2 || doors > 4)
+        {
+            return true;
+        }
+        int door = 1;
+        while (doors > 2 && door < doors && targeted[door])
+        {
+            ++door;
+        }
+        // With a single passenger door try two staggered walkers at most.
+        // Do not start more walks while anyone is in a door animation.
+        if (door == doors || walking >= (doors == 2 ? 2 : doors - 1))
+        {
+            return true;
+        }
         StartEntering(walker, car, true);
+        walker->set_target_car_door((u8)door);
         next->approaching = true;
         next->approachUntilUs = now + 6000000LL;
-        next->retryUs = now + 2000000LL;
+        next->retryUs = now + kBoardRetryUs;
         unit.boardCursor = ((int)(next - unit.passengers) + 1) % kGangTestMaxPassengers;
-        unit.nextBoardUs = now + 250000LL;
-        printf("gang crew: passenger %d approaching %u\n", next->id, (unsigned)unit.carId);
+        unit.nextBoardUs = now + kBoardGapUs;
+        printf("gang crew: passenger %d approaching %u t=%lld dx=%.2f dy=%.2f targetDoor=%d doors=%d walking=%d\n",
+               next->id, (unsigned)unit.carId, now,
+               walker->get_cam_x().ToFloat() - car->mCarSprite->mXy.x.ToFloat(),
+               walker->get_cam_y().ToFloat() - car->mCarSprite->mXy.y.ToFloat(), door, doors, walking + 1);
     }
     return true;
 }
@@ -675,9 +706,13 @@ bool net::engine::gangwarfare::IsUndamagedPatrolDriver(Ped* ped)
     // this crew role from synchronized fields before predicting a threat exit.
     if (!ped->mPlayer && IsServerPed(ped))
     {
-        return ped->get_objective() == objectives_enum::patrol_in_car_43 &&
-               ped->GetPedType() == ped_type::special_ped_4 &&
-               ped->get_occupation() == ped_ocupation_enum::gang_driver_42;
+        // A replica has no crew timer. For a marked fleet vehicle, let the
+        // server initiate exits while waiting (including a manual stop).
+        // StartCarTransition still applies an actual exit from a snapshot.
+        return ped->GetPedType() == ped_type::special_ped_4 &&
+               ped->get_occupation() == ped_ocupation_enum::gang_driver_42 &&
+               (ped->get_objective() == objectives_enum::patrol_in_car_43 ||
+                ped->mCar->mAttachments.GetGangIdxFromSpriteIfAny() != 0);
     }
 
     for (const GangTestCarRecord& record : gGangTestCarRecords)
