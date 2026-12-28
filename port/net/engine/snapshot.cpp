@@ -564,6 +564,18 @@ bool net::engine::SetDrawnOffset(uint32_t id, int32_t dx, int32_t dy, int32_t dr
     Sprite* s = OffsetSprite(id);
     if (s)
     {
+        // Keep AI gang cars aligned with their simulated skid marks during pursuit.
+        // Normal frame interpolation still runs without the extra reconciliation offset.
+        if (IsCarId(id) && GangWarfareEnabled())
+        {
+            Car* car = ReplicaCar(id);
+            if (car && car->mCarSprite == s && car->mDriver && !car->mDriver->mPlayer &&
+                car->mAttachments.GetGangIdxFromSpriteIfAny())
+            {
+                dx = dy = drot = 0;
+                ease = 0.0f;
+            }
+        }
         PortInterp::SetOffset(s, dx / 16384.0f, dy / 16384.0f, drot, ease);
     }
     return s != NULL;
