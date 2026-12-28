@@ -1,5 +1,6 @@
 // Independent faction vehicle patrols and reinforcements.
 #include "vehicles.hpp"
+#include "generators.hpp"
 #include "../internal.hpp"
 #include "port/src/net_hooks.hpp"
 #include "Source/Char_Pool.hpp"
@@ -13,6 +14,7 @@
 #include "Source/map_0x370.hpp"
 #include "Source/ped_graphic_type.hpp"
 #include <stdlib.h>
+#include <random>
 #include <string.h>
 #include "Gang.hpp"
 #include "Source/PathFinder.hpp"
@@ -84,7 +86,9 @@ constexpr int kGangTestFactionCount = 3;
 constexpr int kGangTestVansPerFaction = 3;
 constexpr int kGangTestPatrolsPerFaction = 4;
 
-constexpr int kGangTestCarsPerFaction = kGangTestVansPerFaction + kGangTestPatrolsPerFaction;
+// The last record in each faction is reserved for server patrols.
+constexpr int kAmbientSlot = kGangTestVansPerFaction + kGangTestPatrolsPerFaction;
+constexpr int kGangTestCarsPerFaction = kAmbientSlot + 1;
 
 constexpr int kGangTestFleetSize = kGangTestFactionCount * kGangTestCarsPerFaction;
 
@@ -1139,56 +1143,21 @@ bool net::engine::gangwarfare::IsUndamagedPatrolDriver(Ped* ped)
     return false;
 }
 
-std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicleKind kind)
+namespace
 {
-    if (spawnedCrew)
-    {
-        *spawnedCrew = 0;
-    }
-    if (!GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
-    {
-        return "Vehicle reinforcements unavailable.";
-    }
-
-    Player* player = GetPlayer(slot);
-    Ped* caller = player->mPlayerPed;
-
-    if (!caller || caller->isDead() || player->mWastedOrBusted)
-    {
-        return "You cannot request reinforcements right now.";
-    }
-
-    Gang* gang = caller->mpGang;
-
-    if (!gang || !gang->mUsed)
-    {
-        return "Join a gang before requesting reinforcements.";
-    }
-
-    // Experimental faction fleet allocation.
-    int factionIndex = -1;
-
-    for (int i = 0; i < kGangTestFactionCount; ++i)
-    {
-        if (memcmp(gang->mName, kGangTestFactions[i].name, 4) == 0)
-        {
-            factionIndex = i;
-            break;
-        }
-    }
-
-    if (factionIndex < 0)
-    {
-        return "This faction has no vehicle service.";
-    }
-
+std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehicleKind kind,
+                             int slot, int* spawnedCrew, u8 x, u8 y, u8 z)
+{
+    using namespace net::engine;
+    const bool ambient = slot < 0;
     const bool patrolCar = kind == GangVehicleKind::PatrolCar;
 
     const int requestedPassengers = patrolCar ? 1 : kGangTestMaxPassengers;
 
-    const int firstRecord = factionIndex * kGangTestCarsPerFaction + (patrolCar ? kGangTestVansPerFaction : 0);
+    const int firstRecord = factionIndex * kGangTestCarsPerFaction +
+                            (ambient ? kAmbientSlot : (patrolCar ? kGangTestVansPerFaction : 0));
 
-    const int recordCount = patrolCar ? kGangTestPatrolsPerFaction : kGangTestVansPerFaction;
+    const int recordCount = ambient ? 1 : (patrolCar ? kGangTestPatrolsPerFaction : kGangTestVansPerFaction);
 
     RefreshFleet();
     int recordIndex = -1;
@@ -1276,11 +1245,6 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
         return patrolCar ? "No suitable patrol car available." : "No suitable van available.";
     }
 
-    // Locate the road network near the requesting player.
-    u8 x = caller->get_cam_x().ToUInt8();
-    u8 y = caller->get_cam_y().ToUInt8();
-    u8 z = caller->get_cam_z().ToUInt8();
-
     if (!gPathFinder->FindNearbyTileMatchingSlopeType(ROAD, &x, &y, &z, true) || z == 0)
     {
         return "No suitable road nearby.";
@@ -1289,6 +1253,28 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
     if (!gMap_0x370->GetBlock(x, y, z - 1))
     {
         return "No valid road block nearby.";
+    }
+
+    if (ambient)
+    {
+        // Do not materialize beside a player or on top of traffic.
+        for (int i = 0; i < MAX_PLAYERS; ++i)
+        {
+            Ped* p = InGamePed(i);
+            if (p && abs((int)p->get_cam_x().ToUInt8() - x) <= 12 &&
+                abs((int)p->get_cam_y().ToUInt8() - y) <= 12)
+            {
+                return "Player near patrol start.";
+            }
+        }
+        for (Car* other = gCar_BC_Pool->mPool.mpPrev; other; other = other->mpNext)
+        {
+            if (other->mCarSprite && Near(other->mCarSprite, Fix16((int)x).mValue + 8192,
+                                          Fix16((int)y).mValue + 8192, Fix16(2).mValue))
+            {
+                return "Patrol start occupied.";
+            }
+        }
     }
 
     Car* car = gCarManager_6C->SpawnCarAtRoadDirection(model, x, y, z);
@@ -1303,8 +1289,6 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
     record = GangTestCarRecord {};
     record.generation = GameGeneration();
     record.carId = (u32)car->mCarId;
-
-    gGangTestCarSelections[slot] = {GameGeneration(), recordIndex};
 
     // Common faction configuration for independent crew.
     auto configureCrew = [gang](Ped* ped)
@@ -1329,10 +1313,15 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
 
     if (!driver)
     {
+        record = GangTestCarRecord {};
         car->DespawnSoon();
         return "Unable to allocate gang driver.";
     }
 
+    if (!ambient)
+    {
+        gGangTestCarSelections[slot] = {GameGeneration(), recordIndex};
+    }
     configureCrew(driver);
 
     driver->set_occupation(ped_ocupation_enum::gang_driver_42);
@@ -1395,6 +1384,152 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
     }
     return "Gang vehicle dispatched. Crew: " + std::to_string(crewCount);
 }
+
+// Check Downtown territory names before using its fixed road starts.
+bool DowntownPatrolMap()
+{
+    const auto matches = [](int x, int y, const char* name) {
+        const gmp_map_zone* zone = gMap_0x370->GetZoneAtPosOfType(x, y, Gang_14);
+        return zone && zone->mNameLength >= 4 && memcmp(zone->mName, name, 4) == 0;
+    };
+    return matches(219, 70, "zaib") && matches(40, 44, "loon") && matches(50, 178, "yaku");
+}
+
+struct AmbientSchedule
+{
+    long long due = 0;
+    bool active = false;
+};
+
+void MaintainAmbientPatrols()
+{
+    using namespace net::engine;
+    static const bool enabled = [] {
+        const char* value = getenv("REG2_GW_AMBIENT");
+        return value && strcmp(value, "1") == 0;
+    }();
+    if (!enabled || !gGangPool_CA8 || !gGame_0x40 || !gCar_BC_Pool || !gCarManager_6C ||
+        !gPathFinder || !gMap_0x370 || !gGtx_0x106C)
+    {
+        return;
+    }
+
+    // Downtown road starts observed during dispatch tests. Use the native road finder.
+    struct Start { u8 x, y; };
+    static constexpr Start starts[kGangTestFactionCount] = {{189, 67}, {70, 32}, {68, 177}};
+    static AmbientSchedule timers[kGangTestFactionCount];
+    static int generation = -1;
+    static std::minstd_rand random;
+    static bool downtown = false;
+    const long long now = GameNowUs();
+    const int current = GameGeneration();
+    if (generation != current)
+    {
+        generation = current;
+        downtown = DowntownPatrolMap();
+        // Separate random stream so scheduling does not consume simulation RNG.
+        random.seed((unsigned)now ^ ((unsigned)current * 2654435761u));
+        for (AmbientSchedule& timer : timers)
+        {
+            timer = {now + std::uniform_int_distribution<int>(15, 60)(random) * 1000000LL, false};
+        }
+    }
+
+    if (!downtown)
+    {
+        return;
+    }
+    for (int i = 0; i < kGangTestFactionCount; ++i)
+    {
+        AmbientSchedule& timer = timers[i];
+        const GangTestCarRecord& unit = gGangTestCarRecords[i * kGangTestCarsPerFaction + kAmbientSlot];
+        if (unit.generation == current)
+        {
+            timer.active = true;
+            continue;
+        }
+        if (timer.active)
+        {
+            timer.active = false;
+            const int delay = std::uniform_int_distribution<int>(90, 180)(random);
+            timer.due = now + delay * 1000000LL;
+            if (FleetDiagnosticsEnabled())
+            {
+                printf("gang ambient: %.4s retired, replacement in %d s\n", kGangTestFactions[i].name, delay);
+            }
+            continue;
+        }
+        if (now < timer.due)
+        {
+            continue;
+        }
+
+        timer.due = now + 10000000LL;
+        Gang* gang = gGangPool_CA8->FindGangByName(reinterpret_cast<const char_type*>(kGangTestFactions[i].name));
+        if (!gang || !gang->mUsed ||
+            gangwarfare::GangGeneratorsRemaining(kGangTestFactions[i].name) <= 0)
+        {
+            continue;
+        }
+        int crew = 0;
+        const std::string result = DispatchFleetCar(gang, i, GangVehicleKind::PatrolCar, -1, &crew,
+                                                    starts[i].x, starts[i].y, 2);
+        timer.active = crew > 0;
+        if (timer.active || FleetDiagnosticsEnabled())
+        {
+            printf("gang ambient: %.4s car=%u %s\n", kGangTestFactions[i].name, (unsigned)unit.carId, result.c_str());
+        }
+    }
+}
+} // namespace
+
+std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicleKind kind)
+{
+    if (spawnedCrew)
+    {
+        *spawnedCrew = 0;
+    }
+    if (!GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
+    {
+        return "Vehicle reinforcements unavailable.";
+    }
+
+    Player* player = GetPlayer(slot);
+    Ped* caller = player->mPlayerPed;
+
+    if (!caller || caller->isDead() || player->mWastedOrBusted)
+    {
+        return "You cannot request reinforcements right now.";
+    }
+
+    Gang* gang = caller->mpGang;
+
+    if (!gang || !gang->mUsed)
+    {
+        return "Join a gang before requesting reinforcements.";
+    }
+
+    // Experimental faction fleet allocation.
+    int factionIndex = -1;
+
+    for (int i = 0; i < kGangTestFactionCount; ++i)
+    {
+        if (memcmp(gang->mName, kGangTestFactions[i].name, 4) == 0)
+        {
+            factionIndex = i;
+            break;
+        }
+    }
+
+    if (factionIndex < 0)
+    {
+        return "This faction has no vehicle service.";
+    }
+
+    return DispatchFleetCar(gang, factionIndex, kind, slot, spawnedCrew, caller->get_cam_x().ToUInt8(),
+                            caller->get_cam_y().ToUInt8(), caller->get_cam_z().ToUInt8());
+}
+
 std::string net::engine::GangTestCarStatus(int slot, GangCarAction action)
 {
     if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
@@ -1578,6 +1713,7 @@ void net::engine::MaintainGangTestCars()
     }
 
     RefreshFleet();
+    MaintainAmbientPatrols();
     for (GangTestCarRecord& record : gGangTestCarRecords)
     {
         if (record.generation != GameGeneration())
