@@ -10421,7 +10421,12 @@ void Ped::ProcessInternalObjectiveChasePedInCar()
     this->mCar->mpChaseTask->mpTargetPed = this->mInternalTargetPed;
     this->mCar->ClearAIHalted();
     this->mCar->mAI->mMaxSpeed = kFpThree_67866C;
+#if defined(GTA2_NET_PLAY)
+    // Fleet pursuers must catch up by road, even when off screen.
+    this->mCar->mpChaseTask->mCanSnapToTarget = !net::engine::gangwarfare::DisableFleetChaseSnap(this);
+#else
     this->mCar->mpChaseTask->mCanSnapToTarget = true;
+#endif
 }
 
 // 9.6f 0x43A550

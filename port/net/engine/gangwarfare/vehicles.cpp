@@ -1031,6 +1031,31 @@ bool net::engine::gangwarfare::KeepFleetPedOffscreen(Ped* ped)
     return false;
 }
 
+bool net::engine::gangwarfare::DisableFleetChaseSnap(Ped* ped)
+{
+    if (!ped || ped->mPlayer || !ped->mCar || ped->mCar->mDriver != ped ||
+        ped->get_objective() != objectives_enum::kill_char_any_means_19 ||
+        ped->get_occupation() != ped_ocupation_enum::gang_driver_42 || !GangWarfareEnabled())
+    {
+        return false;
+    }
+
+    // Client replicas have the gang marker but no dispatch roster.
+    if (IsServerPed(ped))
+    {
+        return ped->mCar->mAttachments.GetGangIdxFromSpriteIfAny() != 0;
+    }
+    for (const GangTestCarRecord& unit : gGangTestCarRecords)
+    {
+        if (unit.generation == GameGeneration() && unit.driverId == (int)ped->get_id() &&
+            unit.carId == (u32)ped->mCar->mCarId)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool net::engine::gangwarfare::KeepFleetPursuit(Ped* ped)
 {
     if (!ped || ped->mPlayer || !ped->mCar || ped->get_objective() != objectives_enum::kill_char_any_means_19 ||
