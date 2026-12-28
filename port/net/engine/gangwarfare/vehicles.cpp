@@ -5,6 +5,7 @@
 #include "Source/Char_Pool.hpp"
 #include "Source/Game.hpp"
 #include "Source/Ped.hpp"
+#include "Source/char.hpp"
 #include "Source/Player.hpp"
 #include "Source/Weapon.hpp"
 #include "Source/sprite.hpp"
@@ -36,6 +37,9 @@ struct GangTestPassenger
     int id = 0;
     bool exitOrdered = false;
     bool deployed = false;
+    bool pursuitExit = false;
+    long long searchUntilUs = 0;
+    long long nextSearchUs = 0;
     long long graceUs = 0;
     int lastLife = -1;
     int lastRole = -1;
@@ -200,6 +204,65 @@ bool DriverBoarding(Ped* driver, Car* car)
            (!driver->mTargetToEnter || driver->mTargetToEnter == car);
 }
 
+// A driver can lose its pursuit while the passengers are still at the doors.
+// Give each passenger a short local search before WaitForCrew sends it back.
+// Return true only while this search takes priority over pickup.
+bool CheckDeployment(GangTestPassenger& seat, Ped* p, long long now)
+{
+    using namespace net::engine;
+    if (!seat.searchUntilUs)
+    {
+        return false;
+    }
+    if (CrewFighting(p) || p->mCar || !p->mGameObject || !p->mGameObject->mSpritePtr ||
+        InCarTransition(p) || p->get_objective() != objectives_enum::no_obj_0 ||
+        !p->mpGang || !p->mpGang->mUsed)
+    {
+        seat.searchUntilUs = 0;
+        return false;
+    }
+    if (now >= seat.searchUntilUs)
+    {
+        seat.searchUntilUs = 0;
+        return false;
+    }
+    if (now < seat.nextSearchUs)
+    {
+        return true;
+    }
+    seat.nextSearchUs = now + 250000LL;
+    // Never replace a reaction such as fleeing, falling or boarding.
+    const auto ai = p->mInternalObjective;
+    const auto state = p->mPedState1;
+    if ((ai != objectives_enum::no_obj_0 && ai != objectives_enum::walk_to_point_17) ||
+        (state != ped_state_1::walking_0 && state != ped_state_1::flee_or_running_1 &&
+         state != ped_state_1::findind_path_2 && state != ped_state_1::standing_still_7))
+    {
+        return true;
+    }
+
+    // Use the passenger's own native search. The driver may have picked a
+    // different rival, or lost sight of it. Bound the nearest-shooter fallback.
+    Ped* target = p->FindGangPatrolTarget();
+    if (!target || target == p || !target->IsActive() || target->isDead() ||
+        target->IsInvisibleOnFoot_433DA0() || !target->mpGang || !target->mpGang->mUsed ||
+        target->mpGang == p->mpGang || !p->mpGang->IsHostileToGang(target->mpGang->mGangIdx) ||
+        (!target->mCar && !target->mGameObject) ||
+        !Near(p->mGameObject->mSpritePtr, target->get_cam_x().mValue, target->get_cam_y().mValue, Fix16(4).mValue))
+    {
+        return true;
+    }
+
+    // As in native gang combat, leave pursuit duration and disengagement to
+    // the internal objective. Never refresh it or store a target in the roster.
+    seat.searchUntilUs = 0;
+    p->SetObjective2(objectives_enum::kill_char_on_foot_20);
+    p->SetInternalTargetPed(target);
+    p->SetPanicking();
+    p->mTargetUnseenCounter = 0;
+    return true;
+}
+
 // Hold only the original driver after a dismount. Native AI owns the doors.
 // Continue checking late arrivals even after the wait expires.
 bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
@@ -348,6 +411,8 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
                 }
             }
             seat.rallyUntilUs = 0;
+            seat.pursuitExit = false;
+            seat.searchUntilUs = 0;
             seat.deployed = false;
             seat.exitOrdered = false;
             seat.approaching = false;
@@ -373,6 +438,18 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
                 pending = true;
             }
             continue;
+        }
+        if (seat.deployed && seat.searchUntilUs)
+        {
+            if (unit.parked || unit.drillUntilUs)
+            {
+                seat.searchUntilUs = 0;
+            }
+            else if (CheckDeployment(seat, p, now))
+            {
+                pending |= gather && nearby;
+                continue;
+            }
         }
         const auto objective = p->get_objective();
         if (seat.approaching && objective == objectives_enum::enter_car_as_driver_35 &&
@@ -867,7 +944,22 @@ void RefreshFleet()
 bool net::engine::gangwarfare::KeepFleetPedOffscreen(Ped* ped)
 {
     // This hook runs only at the native off-screen cleanup decision.
-    // Snapshot replicas and ordinary ambient pedestrians keep their own rules.
+    // A long ride can leave the counter above 100 on the first exit tick.
+    // ClientPedMayGo vetoes deletion of a mapped ped, but the caller still
+    // returns false after Deallocate. Take the keep path so it can run
+    // UpdateOnScreenCounter and finish its normal tick. RemoveUnsent still
+    // owns the replica lifetime. Local IDs need not match the server roster.
+    if (ped && !ped->mPlayer && !ped->mPedGroup && !ped->mCar && ped->mGameObject &&
+        ped->GetPedType() == ped_type::special_ped_4 && GangWarfareEnabled() &&
+        IsServerPed(ped) && !ped->isDead() && ped->mPedState1 != ped_state_1::dead_9 &&
+        ped->mpGang && ped->mpGang->mUsed &&
+        (ped->get_occupation() == ped_ocupation_enum::armed_gang_member_19 ||
+         ped->get_occupation() == ped_ocupation_enum::gang_driver_42))
+    {
+        return true;
+    }
+
+    // Server fleet members still use the bounded grace period below.
     if (!ped || ped->mPlayer || ped->mPedGroup || !ped->mGameObject ||
         ped->GetPedType() != ped_type::special_ped_4 || !GangWarfareEnabled() ||
         IsServerPed(ped) || ped->isDead() || ped->mPedState1 == ped_state_1::dead_9 ||
@@ -1488,6 +1580,12 @@ void net::engine::MaintainGangTestCars()
                     }
 
                     seat.deployed = true;
+                    if (seat.pursuitExit && !drilling && !record.parked && !record.drillUntilUs)
+                    {
+                        seat.searchUntilUs = GameNowUs() + 1500000LL;
+                        seat.nextSearchUs = 0;
+                    }
+                    seat.pursuitExit = false;
 
                     if (FleetDiagnosticsEnabled())
                     {
@@ -1537,6 +1635,10 @@ void net::engine::MaintainGangTestCars()
             {
                 printf("gang trace: ordering passenger %d out of %u\n", seat.id, (unsigned)record.carId);
             }
+            seat.pursuitExit = !drilling && !record.drillUntilUs && !record.parked &&
+                               driver && !driver->isDead() && !driver->mPlayer &&
+                               driver->mpGang && driver->mpGang == passenger->mpGang &&
+                               (driver->get_objective() == objectives_enum::kill_char_any_means_19 || CrewFighting(driver));
             StartLeaving(passenger);
             passenger->set_target_car_door((u8)door);
             seat.exitOrdered = true;

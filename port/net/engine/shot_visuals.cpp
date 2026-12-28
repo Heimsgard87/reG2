@@ -66,6 +66,9 @@ struct Record
     s16 id; // its sprite's instance id
     int model;
     const Ped* shooter;
+    uint32_t gangNetId; // zero for the original remote-player path
+    uint32_t gangLocalId;
+    s16 gangSpriteId;
     uint32_t tick;
     float x, y; // where it started
     bool seen; // at the end of a tick
@@ -116,7 +119,13 @@ void net::engine::ShotVisMade(Object* o)
 {
     const Ped* p = PortRand::gLastPed; // the ped whose update runs: its weapon fires (Ped::ManageWeapon)
     const Player* local = gGame_0x40 ? gGame_0x40->mLocalPlayer : NULL;
-    if (!GunShot(o->mModel) || !o->mSprite || !p || !p->mPlayer || (local && local->mPlayerPed == p) || p->mCar)
+    if (!GunShot(o->mModel) || !o->mSprite || !p || (local && local->mPlayerPed == p) || p->mCar)
+    {
+        return;
+    }
+    // Remote players keep their existing path. Only include on-foot gang
+    // NPCs mapped from the server, never ambient client pedestrians.
+    if (!p->mPlayer && (!GangWarfareEnabled() || !IsServerPed(p) || !p->mpGang))
     {
         return;
     }
@@ -126,6 +135,12 @@ void net::engine::ShotVisMade(Object* o)
     {
         return; // not its gun's
     }
+    // The client's RNG owner key maps a replicated ped to its snapshot ID.
+    const uint32_t gangId = !p->mPlayer && PortRand::gPedKey ? PortRand::gPedKey(p) : 0;
+    if (!p->mPlayer && (!gangId || ReplicaPed(gangId) != p))
+    {
+        return;
+    }
     const Key key(p, Cycle(), gMadeThisTick[p]++);
     Record& r = gRecords[key];
     if (r.done)
@@ -134,6 +149,12 @@ void net::engine::ShotVisMade(Object* o)
     }
     r = Record();
     r.o = o, r.s = o->mSprite, r.id = o->mSprite->mInstanceId, r.model = o->mModel, r.shooter = p, r.tick = Cycle();
+    r.gangNetId = gangId;
+    if (gangId)
+    {
+        r.gangLocalId = (uint32_t)p->mId;
+        r.gangSpriteId = ps->mInstanceId;
+    }
     r.x = x, r.y = y;
 }
 
@@ -177,8 +198,6 @@ void net::engine::ShotVisFrame()
     for (auto it = gRecords.begin(); it != gRecords.end();)
     {
         Record& r = it->second;
-        See(r);
-        const Sprite* ps = CharSprite(r.shooter);
         if (now - r.tick > kMostAge || (r.pending && !r.done))
         {
             it = gRecords.erase(it); // old enough, or never fired in the corrected game
@@ -189,10 +208,36 @@ void net::engine::ShotVisFrame()
             ++it;
             continue;
         }
+        See(r);
         r.done = true;
+        // Resolve gang shooters only for a frame that can show the shot.
+        // Snapshot mappings, pedestrian slots and sprite slots can all change.
+        const Sprite* ps = NULL;
+        if (r.gangNetId)
+        {
+            Ped* current = ReplicaPed(r.gangNetId);
+            if (current && current == r.shooter && (uint32_t)current->mId == r.gangLocalId &&
+                !current->mPlayer && !current->mCar && current->IsActive() && !current->isDead())
+            {
+                ps = CharSprite(current);
+            }
+            if (!ps || ps->mInstanceId != r.gangSpriteId)
+            {
+                ++it;
+                continue;
+            }
+        }
+        else
+        {
+            ps = CharSprite(r.shooter);
+        }
         // A shot's pellets share its flash
         auto last = gFlashTick.find(r.shooter);
-        if (ps && On() && (last == gFlashTick.end() || last->second != r.tick) && !Flashing(ps))
+        const bool repeatFlash = last != gFlashTick.end() && last->second == r.tick;
+        const bool canFlash = ps && On() && !repeatFlash;
+        const bool nativeFlash = canFlash && Flashing(ps);
+        const bool addFlash = canFlash && !nativeFlash;
+        if (addFlash)
         {
             PortShotFlash::Add(ps, now);
         }
