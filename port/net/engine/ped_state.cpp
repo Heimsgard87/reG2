@@ -614,6 +614,8 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
                          p->mCar->mAI && // its objectives drive through the car's AI (ApplyCarAi gives it one)
                          e.f[kStates + kState1] == ped_state_1::in_car_10 && // driving there too, not on its way out
                          e.f[kFirst + kObjective] != objectives_enum::pull_driver_out_32; // an on-foot one
+    // Temporary client probe. Compare the snapshot with the replica, without
+    // changing phase guards or writing animation data.
     if (StartCarTransition(p, e))
     {
         return true;
@@ -633,8 +635,67 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
     {
         ApplyPhases(p, e, kEnd, false, NULL);
     }
-    if (!driving && (p->mCar || InCarTransition(p) || e.f[kPedCar] || e.f[kPedState]))
+    // A passenger can still be walking to the van here after the server called
+    // off boarding. CancelEnterCarObjective needs both objectives to match.
+    // Let the normal snapshot restore movement and animation in that case.
+    const int32_t remoteState = e.f[kStates + kState1];
+    const bool resumeOnFoot =
+        p->mPedState1 == ped_state_1::entering_car_3 && p->mPedState2 == ped_state_2::ped2_following_a_car_4 &&
+        !p->mCar && !p->mPlayer && p->mGameObject && p->mpGang && GangWarfareEnabled() &&
+        (p->mEnterCarAsPassenger || e.f[kFirst + kPassenger]) && !e.f[kPedCar] && !e.f[kPedState] &&
+        !deadHere && !deadThere && !dyingThere && !PhaseOf(p) && !(e.f[kEnd + kPhase] & 7) &&
+        p->mObjective != objectives_enum::enter_train_37 && objectiveThere != objectives_enum::enter_car_as_driver_35 &&
+        objectiveThere != objectives_enum::enter_train_37 && objectiveThere != objectives_enum::pull_driver_out_32 &&
+        e.f[kChar + kCharAnim] != Char_Anim_state::Carjacking_9 &&
+        (remoteState == ped_state_1::walking_0 || remoteState == ped_state_1::flee_or_running_1 ||
+         remoteState == ped_state_1::findind_path_2);
+    // A gang pedestrian can lose its car but stay on the first exit frame.
+    // Once the server is clearly on foot, use the normal state/animation
+    // application below. Never detach a seated ped or interrupt a door there.
+    const int32_t remoteAnim = e.f[kChar + kCharAnim];
+    const bool finishGangExit =
+        p->mPedState1 == ped_state_1::exiting_car_4 && p->mPedState2 == ped_state_2::ped2_getting_out_a_car_7 &&
+        !p->mCar && p->mGameObject && !p->mPlayer && p->mpGang && GangWarfareEnabled() &&
+        p->mInternalObjective == objectives_enum::leave_car_36 &&
+        (int)p->mGameObject->mAnimationState == 7 && p->mGameObject->mAnimationFrame == 0 &&
+        !deadHere && !deadThere && !dyingThere && !PhaseOf(p) && !(e.f[kEnd + kPhase] & 7) &&
+        !e.f[kPedCar] && !e.f[kPedState] && objectiveThere != objectives_enum::leave_car_36 &&
+        objectiveThere != objectives_enum::pull_driver_out_32 &&
+        e.f[kFirst + kInternalObjective] != objectives_enum::leave_car_36 &&
+        remoteAnim >= (int)Char_Anim_state::Walking_0 && remoteAnim <= (int)Char_Anim_state::Standing_2 &&
+        (remoteState == ped_state_1::walking_0 || remoteState == ped_state_1::flee_or_running_1 ||
+         remoteState == ped_state_1::findind_path_2 || remoteState == ped_state_1::standing_still_7);
+    if (!driving && !resumeOnFoot && !finishGangExit &&
+        (p->mCar || InCarTransition(p) || e.f[kPedCar] || e.f[kPedState]))
     {
+        // During an active pickup the server still moves the replica, but
+        // this transition guard normally skips its entire animation update.
+        // Mirror only ordinary locomotion before either side reaches a door.
+        if (GangWarfareEnabled() && !p->mPlayer && p->mpGang && p->mGameObject && !p->mCar &&
+            !e.f[kPedCar] && e.f[kPedState] && e.f[kFirst + kPassenger] &&
+            objectiveThere == objectives_enum::enter_car_as_driver_35 && !deadHere && !deadThere && !dyingThere)
+        {
+            const int32_t remoteSub = e.f[kStates + kState2];
+            const int32_t anim = e.f[kChar + kCharAnim];
+            const auto approaching = [](int32_t state, int32_t sub)
+            {
+                return sub != ped_state_2::ped2_entering_a_car_6 && sub != ped_state_2::ped2_getting_out_a_car_7 &&
+                       (state == ped_state_1::walking_0 || state == ped_state_1::flee_or_running_1 ||
+                        state == ped_state_1::findind_path_2 ||
+                        (state == ped_state_1::entering_car_3 && sub == ped_state_2::ped2_following_a_car_4));
+            };
+            Char* c = p->mGameObject;
+            const int local = (int)c->mAnimationState;
+            const bool sync = !PhaseOf(p) && !(e.f[kEnd + kPhase] & 7) &&
+                              approaching(remoteState, remoteSub) && approaching(p->mPedState1, p->mPedState2) &&
+                              anim >= (int)Char_Anim_state::Walking_0 && anim <= (int)Char_Anim_state::Standing_2 &&
+                              local >= (int)Char_Anim_state::Walking_0 && local <= (int)Char_Anim_state::Standing_2;
+            if (sync)
+            {
+                // Contiguous in kCharValues: animation, frame, timer and delay.
+                ApplyMembers(c, kCharValues + kCharAnim, 4, e, kChar + kCharAnim);
+            }
+        }
         // In a car, or on its way into or out of one, on either side: that is replica.cpp's (ForceIntoCar, ForceOutOfCar
         // when both have settled). The AI's objectives and targets then belong to the entering and leaving: set from the
         // server's, the char's walk to a door read a car the client had no part in (Char::UpdateImmobilized)

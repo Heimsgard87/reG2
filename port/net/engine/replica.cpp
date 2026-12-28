@@ -480,7 +480,17 @@ void ApplyPed(Pass& a, const EntityState& e)
     if (serverCar && PassengerThere(e))
     {
         // A passenger there (into a player's car too: an instant gang rides with its leader)
-        if (!IsPassengerOf(ped, serverCar) && settled)
+        // A fresh, settled server seat can arrive before the local door
+        // animation finishes. Waiting for both sides to settle can strand
+        // a replica in its approach pose across multiple dismounts.
+        const bool finishEntry = !settled && !e.f[kPedState] && !ped->mCar && !ped->mPlayer &&
+                                 !ped->isDead() && !PedDeadThere(e) && GangWarfareEnabled() &&
+                                 serverCar->mCarSprite && serverCar->mAttachments.GetGangIdxFromSpriteIfAny() &&
+                                 !LeavingCar(ped) &&
+                                 (ped->mPedState1 == ped_state_1::entering_car_3 ||
+                                  ped->mPedState2 == ped_state_2::ped2_entering_a_car_6 ||
+                                  ped->get_objective() == objectives_enum::enter_car_as_driver_35);
+        if (!IsPassengerOf(ped, serverCar) && (settled || finishEntry))
         {
             ForceIntoCarAsPassenger(ped, serverCar);
         }

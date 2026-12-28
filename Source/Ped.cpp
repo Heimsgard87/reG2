@@ -4329,6 +4329,13 @@ bool Ped::StateMachineTick()
                     }
                     else if (this->mOccupation != ped_ocupation_enum::special_groups_member && !Ped::IsEmergencyOccupation())
                     {
+#if defined(GTA2_NET_PLAY)
+                        if (net::engine::gangwarfare::KeepFleetPedOffscreen(this))
+                        {
+                            Ped::UpdateOnScreenCounter();
+                            return true;
+                        }
+#endif
                         Ped::Deallocate();
                         return false;
                     }
