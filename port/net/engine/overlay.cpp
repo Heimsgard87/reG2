@@ -371,26 +371,15 @@ void DrawGangScoreHud()
     {
         return;
     }
-    
-        // Give native vehicle and district nameplates priority.
-    if (gHud_2B00 &&
-        (gHud_2B00->mCarName.mDisplayTime ||
-         gHud_2B00->mZoneName.mTimer))
+
+    // Compact faction scores below the gang meter. Keep the centre free for frag notices.
+    if (!gViewCamera)
     {
         return;
     }
-
-    // Native HUD uses a 640x480 reference layout.
-    constexpr s32 centreX = 320;
-    constexpr s32 iconY = 22;
-
-    constexpr s32 spacing = 64;
-    constexpr s32 numberOffsetX = 15;
-    constexpr s32 numberOffsetY = -8;
-
-    constexpr s32 firstIconX =
-        centreX - spacing - 16;
-
+    const Fix16 scale = gViewCamera->mUiScale * Fix16(12288, 0); // 75% of normal HUD scale
+    const Fix16 centreY = PortUiY(Fix16(64));
+    Fix16 left = PortUiX(Fix16(8));
     for (int i = 0; i < 3; i++)
     {
         if (gGangScoreIcons[i] < 0)
@@ -398,32 +387,17 @@ void DrawGangScoreHud()
             continue;
         }
 
-        const s32 iconX =
-            firstIconX + i * spacing;
+        DrawFigure(sprite_types_enum::user_6, gGangScoreIcons[i],
+                   left + Fix16(10) * scale, centreY, Ang16(0), scale,
+                   palette_types_enum::sprites_2, 0, 0, 0, false);
 
-        // Existing native faction portrait.
-        DrawFigureScaled(
-            sprite_types_enum::user_6,
-            gGangScoreIcons[i],
-            iconX,
-            iconY,
-            Ang16(0),
-            palette_types_enum::sprites_2,
-            0, 0, 0);
-
-        // Current faction score.
         wchar_t scoreText[16];
-
-        Widen(
-            std::to_string(gGangScores[i]),
-            scoreText,
-            sizeof(scoreText) / sizeof(scoreText[0]));
-
-        DrawStringScaled(
-            scoreText,
-            iconX + numberOffsetX,
-            iconY + numberOffsetY,
-            gStyleTextFont);
+        Widen(std::to_string(gGangScores[i]), scoreText, sizeof(scoreText) / sizeof(scoreText[0]));
+        const Fix16 textX = left + Fix16(23) * scale;
+        DrawString(scoreText, textX, centreY - Fix16(12) * scale, gStyleTextFont, scale,
+                   palette_types_enum::sprites_2, 0, 0, 0);
+        const s32 width = Frontend::GetMaxTextWidth(scoreText, gStyleTextFont);
+        left = textX + Fix16((width < 24 ? 24 : width) + 7) * scale;
     }
 
 #endif
