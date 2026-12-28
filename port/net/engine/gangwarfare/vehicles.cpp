@@ -1031,6 +1031,51 @@ bool net::engine::gangwarfare::KeepFleetPedOffscreen(Ped* ped)
     return false;
 }
 
+bool net::engine::gangwarfare::KeepFleetPursuit(Ped* ped)
+{
+    if (!ped || ped->mPlayer || !ped->mCar || ped->get_objective() != objectives_enum::kill_char_any_means_19 ||
+        !GangWarfareEnabled() || ped->get_occupation() != ped_ocupation_enum::gang_driver_42 ||
+        ped->isDead() || !ped->mpGang || !ped->mpGang->mUsed || InCarTransition(ped) ||
+        ped->mInternalObjective == objectives_enum::leave_car_36 ||
+        ped->mObjectiveStatus != objective_status::not_finished_0)
+    {
+        return false;
+    }
+
+    Car* car = ped->mCar;
+    if (car->mDriver != ped || !car->mAI || !car->mCarSprite || car->mDamageLevel != 0 ||
+        IsWrecked(car) || car->IsDespawning() || car->IsMarkedForDespawn())
+    {
+        return false;
+    }
+
+    // Only follow the current live opponent. Match Ped.cpp's kFpPoint02
+    // near-stop threshold. A target on foot or at rest allows deployment.
+    Ped* target = ped->get_objective_target_ped();
+    if (!target || target == ped || !target->IsActive() || target->isDead() ||
+        target->mpGang == ped->mpGang || !target->mCar || target->mCar == car ||
+        !target->mCar->mCarSprite || IsWrecked(target->mCar) || target->mCar->IsDespawning() ||
+        target->mCar->IsMarkedForDespawn() || target->mCar->GetVelocity() <= Fix16(0x147, 0))
+    {
+        return false;
+    }
+
+    // Replicas have no server roster. Use the synchronized gang marker.
+    if (IsServerPed(ped))
+    {
+        return car->mAttachments.GetGangIdxFromSpriteIfAny() != 0;
+    }
+    for (const GangTestCarRecord& unit : gGangTestCarRecords)
+    {
+        if (unit.generation == GameGeneration() && unit.driverId == (int)ped->get_id() &&
+            unit.carId == (u32)car->mCarId)
+        {
+            return !unit.parked && !unit.drillUntilUs && !unit.waitUntilUs;
+        }
+    }
+    return false;
+}
+
 bool net::engine::gangwarfare::IsUndamagedPatrolDriver(Ped* ped)
 {
     if (!GangWarfareEnabled() || !ped ||

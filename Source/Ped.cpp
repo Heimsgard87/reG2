@@ -5701,6 +5701,7 @@ void Ped::Threat_Reaction_AI()
 #if defined(GTA2_NET_PLAY)
                         // Let the fleet's rival selection handle threats during an intact patrol.
                         && !net::engine::gangwarfare::IsUndamagedPatrolDriver(this)
+                        && !net::engine::gangwarfare::KeepFleetPursuit(this)
 #endif
                         )
                     {
@@ -8255,7 +8256,15 @@ void Ped::GotoAreaByAnyMeans()
     u8 target_y;
     u8 target_z;
 
+#if defined(GTA2_NET_PLAY)
+    // A passing car can be close for just one tick. Keep the native
+    // chase_char_in_car path available until the target slows down.
+    if (!mBf21C.bPanicking && (gDistanceToTarget > kFpFour ||
+        (mCar && mObjective == objectives_enum::kill_char_any_means_19 &&
+         net::engine::gangwarfare::KeepFleetPursuit(this))))
+#else
     if (gDistanceToTarget > kFpFour && !mBf21C.bPanicking)
+#endif
     {
         if (!mCar)
         {
