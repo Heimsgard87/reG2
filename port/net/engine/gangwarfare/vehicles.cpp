@@ -96,9 +96,16 @@ constexpr int kGangTestFactionCount = 3;
 constexpr int kGangTestVansPerFaction = 3;
 constexpr int kGangTestPatrolsPerFaction = 4;
 
-// The last record in each faction is reserved for server patrols.
+// Keep the paid records first, followed by one reserved record per ambient timer.
 constexpr int kAmbientSlot = kGangTestVansPerFaction + kGangTestPatrolsPerFaction;
-constexpr int kGangTestCarsPerFaction = kAmbientSlot + 1;
+constexpr int kAmbientPerFaction = 2;
+constexpr int kAmbientCount = kGangTestFactionCount * kAmbientPerFaction;
+constexpr int kGangTestCarsPerFaction = kAmbientSlot + kAmbientPerFaction;
+
+constexpr int AmbientRecord(int index)
+{
+    return (index / kAmbientPerFaction) * kGangTestCarsPerFaction + kAmbientSlot + index % kAmbientPerFaction;
+}
 
 constexpr int kGangTestFleetSize = kGangTestFactionCount * kGangTestCarsPerFaction;
 
@@ -961,7 +968,7 @@ bool UpdateDrill(GangTestCarRecord& unit, Ped* driver)
     return false;
 }
 
-// Only the three reserved ambient slots can participate. Never change a target.
+// Only the reserved ambient slots can participate. Never change a target.
 Ped* DuelDriver(const GangTestCarRecord& u)
 {
     using namespace net::engine;
@@ -986,13 +993,13 @@ void BrakeAmbientDuels()
 {
     using namespace net::engine;
     const long long now = GameNowUs();
-    Ped* drivers[kGangTestFactionCount];
-    for (int i = 0; i < kGangTestFactionCount; ++i)
-        drivers[i] = DuelDriver(gGangTestCarRecords[i * kGangTestCarsPerFaction + kAmbientSlot]);
+    Ped* drivers[kAmbientCount];
+    for (int i = 0; i < kAmbientCount; ++i)
+        drivers[i] = DuelDriver(gGangTestCarRecords[AmbientRecord(i)]);
 
-    for (int i = 0; i < kGangTestFactionCount; ++i)
+    for (int i = 0; i < kAmbientCount; ++i)
     {
-        auto& u = gGangTestCarRecords[i * kGangTestCarsPerFaction + kAmbientSlot];
+        auto& u = gGangTestCarRecords[AmbientRecord(i)];
         if (u.generation != GameGeneration() || !u.carId)
             continue;
         auto& d = u.duel;
@@ -1311,7 +1318,7 @@ bool net::engine::gangwarfare::IsUndamagedPatrolDriver(Ped* ped)
 namespace
 {
 std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehicleKind kind,
-                             int slot, int* spawnedCrew, u8 x, u8 y, u8 z)
+                             int slot, int* spawnedCrew, u8 x, u8 y, u8 z, int ambientIndex = -1)
 {
     using namespace net::engine;
     const bool ambient = slot < 0;
@@ -1319,8 +1326,11 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
 
     const int requestedPassengers = patrolCar ? 1 : kGangTestMaxPassengers;
 
-    const int firstRecord = factionIndex * kGangTestCarsPerFaction +
-                            (ambient ? kAmbientSlot : (patrolCar ? kGangTestVansPerFaction : 0));
+    if (ambient && (ambientIndex < 0 || ambientIndex >= kAmbientCount ||
+                    ambientIndex / kAmbientPerFaction != factionIndex))
+        return "Invalid ambient patrol slot.";
+    const int firstRecord = ambient ? AmbientRecord(ambientIndex) :
+                            factionIndex * kGangTestCarsPerFaction + (patrolCar ? kGangTestVansPerFaction : 0);
 
     const int recordCount = ambient ? 1 : (patrolCar ? kGangTestPatrolsPerFaction : kGangTestVansPerFaction);
 
@@ -1583,7 +1593,7 @@ void MaintainAmbientPatrols()
     // Downtown road starts observed during dispatch tests. Use the native road finder.
     struct Start { u8 x, y; };
     static constexpr Start starts[kGangTestFactionCount] = {{189, 67}, {70, 32}, {68, 177}};
-    static AmbientSchedule timers[kGangTestFactionCount];
+    static AmbientSchedule timers[kAmbientCount];
     static int generation = -1;
     static std::minstd_rand random;
     static bool downtown = false;
@@ -1605,10 +1615,11 @@ void MaintainAmbientPatrols()
     {
         return;
     }
-    for (int i = 0; i < kGangTestFactionCount; ++i)
+    for (int index = 0; index < kAmbientCount; ++index)
     {
-        AmbientSchedule& timer = timers[i];
-        const GangTestCarRecord& unit = gGangTestCarRecords[i * kGangTestCarsPerFaction + kAmbientSlot];
+        const int i = index / kAmbientPerFaction;
+        AmbientSchedule& timer = timers[index];
+        const GangTestCarRecord& unit = gGangTestCarRecords[AmbientRecord(index)];
         if (unit.generation == current)
         {
             timer.active = true;
@@ -1639,7 +1650,7 @@ void MaintainAmbientPatrols()
         }
         int crew = 0;
         const std::string result = DispatchFleetCar(gang, i, GangVehicleKind::PatrolCar, -1, &crew,
-                                                    starts[i].x, starts[i].y, 2);
+                                                    starts[i].x, starts[i].y, 2, index);
         timer.active = crew > 0;
         if (timer.active || FleetDiagnosticsEnabled())
         {
