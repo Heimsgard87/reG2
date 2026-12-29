@@ -1035,6 +1035,12 @@ void Frontend::DrawMenu()
         // Port: the corner names reG2 and its version; the port's executable has no version resource, so the
         // original's line would read GTA2 V0.0.
         PortOptionsMenu::VersionText(tmpBuff);
+#if defined(GTA2_NET_PLAY)
+        // Gang Warfare build identifier, independent of the current server's rules.
+        wchar_t gwLabel[] = L"GANG WARFARE ENABLED";
+        const s32 gwWidth = Frontend::GetMaxTextWidth(gwLabel, gFrontendFont7);
+        DrawStringDefaultPalette(gwLabel, 624 - gwWidth, 14, gFrontendFont7, 1);
+#endif
 #else
         swprintf(tmpBuff, L"GTA2 V%d.%d", gGTA2VersionMajor, gGTA2VersionMinor);
 #endif
