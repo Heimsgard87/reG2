@@ -60,6 +60,13 @@ struct GangTestCarRecord
     int generation = -1;
     int driverId = 0;
     u32 carId = 0;
+    struct Duel
+    {
+        u32 rival = 0;
+        float x = 0, y = 0;
+        long long due = 0;
+        bool braking = false;
+    } duel;
     long long retireAfterUs = 0;
     long long driverGraceUs = 0;
 
@@ -896,6 +903,106 @@ bool UpdateDrill(GangTestCarRecord& unit, Ped* driver)
     return false;
 }
 
+// Only the three reserved ambient slots can participate. Never change a target.
+Ped* DuelDriver(const GangTestCarRecord& u)
+{
+    using namespace net::engine;
+    if (u.generation != GameGeneration() || !u.carId || !u.driverId ||
+        u.parked || u.waitUntilUs || u.drillUntilUs || u.recovering)
+        return nullptr;
+    Ped* p = gPedManager->PedById(u.driverId);
+    if (!p || p->mPlayer || p->isDead() || !p->mpGang || !p->mpGang->mUsed ||
+        p->get_occupation() != ped_ocupation_enum::gang_driver_42 || InCarTransition(p) ||
+        p->mInternalObjective == objectives_enum::leave_car_36 ||
+        p->get_objective() != objectives_enum::kill_char_any_means_19 ||
+        p->mObjectiveStatus != objective_status::not_finished_0)
+        return nullptr;
+    Car* c = p->mCar;
+    if (!c || (u32)c->mCarId != u.carId || c->mDriver != p || !c->mAI || !c->mCarSprite ||
+        c->mDamageLevel || IsWrecked(c) || c->IsDespawning() || c->IsMarkedForDespawn())
+        return nullptr;
+    return p;
+}
+
+void BrakeAmbientDuels()
+{
+    using namespace net::engine;
+    const long long now = GameNowUs();
+    Ped* drivers[kGangTestFactionCount];
+    for (int i = 0; i < kGangTestFactionCount; ++i)
+        drivers[i] = DuelDriver(gGangTestCarRecords[i * kGangTestCarsPerFaction + kAmbientSlot]);
+
+    for (int i = 0; i < kGangTestFactionCount; ++i)
+    {
+        auto& u = gGangTestCarRecords[i * kGangTestCarsPerFaction + kAmbientSlot];
+        if (u.generation != GameGeneration() || !u.carId)
+            continue;
+        auto& d = u.duel;
+        Ped* a = drivers[i];
+        Ped* b = nullptr;
+        // Only the lower car ID brakes, so the other car can break the loop.
+        for (Ped* rival : drivers)
+        {
+            if (a && rival && u.carId < (u32)rival->mCar->mCarId &&
+                a->get_objective_target_ped() == rival && rival->get_objective_target_ped() == a &&
+                a->mpGang != rival->mpGang && a->mpGang->IsHostileToGang(rival->mpGang->mGangIdx) &&
+                rival->mpGang->IsHostileToGang(a->mpGang->mGangIdx))
+                b = rival;
+        }
+        for (int slot = 0; b && slot < MAX_PLAYERS; ++slot)
+        {
+            Ped* p = InGamePed(slot);
+            if (p && (p->mCar == a->mCar || p->mCar == b->mCar))
+                b = nullptr;
+        }
+        float x = 0, y = 0;
+        if (b)
+        {
+            auto* s = a->mCar->mCarSprite;
+            auto* t = b->mCar->mCarSprite;
+            const float dx = s->mXy.x.ToFloat() - t->mXy.x.ToFloat();
+            const float dy = s->mXy.y.ToFloat() - t->mXy.y.ToFloat();
+            const float dz = s->mZpos.ToFloat() - t->mZpos.ToFloat();
+            if (dx * dx + dy * dy > 36.0f || dz * dz >= 0.36f)
+                b = nullptr;
+            x = t->mXy.x.ToFloat() + dx * 0.5f;
+            y = t->mXy.y.ToFloat() + dy * 0.5f;
+        }
+        const bool same = b && d.rival == (u32)b->mCar->mCarId;
+        if (d.braking)
+        {
+            if (same && now < d.due)
+                continue;
+            Car* car = FleetCar(u.carId);
+            if (car && car->mAI && !u.parked && !u.waitUntilUs && !u.drillUntilUs)
+                car->ClearAIHalted();
+            if (FleetDiagnosticsEnabled())
+                printf("gang bail: release car=%u t=%lld\n", (unsigned)u.carId, now);
+            d = {};
+        }
+        if (!b)
+        {
+            d = {};
+            continue;
+        }
+        // A moving chase carries the midpoint away. A tight orbit stays local.
+        const float dx = x - d.x, dy = y - d.y;
+        if (!d.rival || !same || dx * dx + dy * dy > 9.0f)
+        {
+            d = {(u32)b->mCar->mCarId, x, y, now + 3000000LL, false};
+            continue;
+        }
+        if (now >= d.due)
+        {
+            a->mCar->SetAIHalted();
+            d.braking = true;
+            d.due = now + 1000000LL;
+            if (FleetDiagnosticsEnabled())
+                printf("gang bail: brake car=%u rival=%u t=%lld\n", (unsigned)u.carId, (unsigned)d.rival, now);
+        }
+    }
+}
+
 void RefreshFleet()
 {
     using namespace net::engine;
@@ -1714,6 +1821,7 @@ void net::engine::MaintainGangTestCars()
 
     RefreshFleet();
     MaintainAmbientPatrols();
+    BrakeAmbientDuels();
     for (GangTestCarRecord& record : gGangTestCarRecords)
     {
         if (record.generation != GameGeneration())
