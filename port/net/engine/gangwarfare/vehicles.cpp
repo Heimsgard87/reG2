@@ -74,6 +74,9 @@ struct GangTestCarRecord
     bool traceSeated = false;
     bool traceAlive = false;
     int traceGoal = -1;
+    bool ambient = false;
+    int pickupSlot = -1;
+    int pickupPed = 0;
     long long waitUntilUs = 0;
     int boardCursor = 0;
     long long nextBoardUs = 0;
@@ -189,6 +192,20 @@ void TraceFleet(GangTestCarRecord& unit, Ped* driver, const char* event)
     unit.traceAfterUs = now + 5000000LL;
     if (FleetDiagnosticsEnabled())
     {
+        if (unit.ambient && seated && car->mCarSprite && goal == (int)objectives_enum::kill_char_any_means_19)
+        {
+            Ped* target = driver->get_objective_target_ped();
+            for (int i = 0; target && i < MAX_PLAYERS; ++i)
+            {
+                if (InGamePed(i) == target)
+                {
+                    printf("gang chase: t=%lld car=%u pos=(%.1f,%.1f) slot=%d target=(%.1f,%.1f) task=%d\n",
+                           now, (unsigned)unit.carId, car->mCarSprite->mXy.x.ToFloat(), car->mCarSprite->mXy.y.ToFloat(),
+                           i, target->get_cam_x().ToFloat(), target->get_cam_y().ToFloat(), (int)!!car->mpChaseTask);
+                    break;
+                }
+            }
+        }
         printf("gang trace: %s t=%lld car=%u driver=%d alive=%d seated=%d occupant=%d driverCar=%u "
                "goal=%d status=%d internal=%d internalStatus=%d fighting=%d transition=%d state=%d/%d "
                "park=%d recovering=%d waiting=%d carAI=%d sprite=%d damage=%d wreck=%d departing=%d role=%d player=%d gang=%d\n",
@@ -272,6 +289,44 @@ bool CheckDeployment(GangTestPassenger& seat, Ped* p, long long now)
     p->SetPanicking();
     p->mTargetUnseenCounter = 0;
     return true;
+}
+
+// A crew wait replaces the chase objective. Save only the active player identity.
+void RememberPickup(GangTestCarRecord& unit, Ped* driver)
+{
+    using namespace net::engine;
+    unit.pickupSlot = -1;
+    if (!unit.ambient || driver->mPlayer)
+        return;
+    Ped* target = driver->get_objective_target_ped();
+    for (int i = 0; target && i < MAX_PLAYERS; ++i)
+    {
+        if (InGamePed(i) == target && !target->isDead() && !GetPlayer(i)->mWastedOrBusted)
+        {
+            unit.pickupSlot = i;
+            unit.pickupPed = (int)target->get_id();
+            break;
+        }
+    }
+}
+
+// One fallback on the tick pickup finishes. No new scan radius for initial sightings.
+Ped* PickupRival(const GangTestCarRecord& unit, Ped* driver, int slot)
+{
+    using namespace net::engine;
+    if (slot < 0 || !unit.ambient || driver->mPlayer || !driver->mCar || !driver->mCar->mCarSprite ||
+        driver->get_occupation() != ped_ocupation_enum::gang_driver_42 || CrewFighting(driver))
+        return nullptr;
+    Ped* p = InGamePed(slot);
+    if (!p || (int)p->get_id() != unit.pickupPed || GetPlayer(slot)->mWastedOrBusted ||
+        p->isDead() || !p->IsActive() || InCarTransition(p) || !p->mpGang || !p->mpGang->mUsed ||
+        p->mpGang == driver->mpGang || !driver->mpGang->IsHostileToGang(p->mpGang->mGangIdx) ||
+        p->mCar == driver->mCar || (!p->mCar && (!p->mGameObject || p->IsInvisibleOnFoot_433DA0())) ||
+        !Near(driver->mCar->mCarSprite, p->get_cam_x().mValue, p->get_cam_y().mValue, Fix16(32).mValue))
+        return nullptr;
+    if (FleetDiagnosticsEnabled())
+        printf("gang pickup: resume car=%u slot=%d t=%lld\n", (unsigned)unit.carId, slot, GameNowUs());
+    return p;
 }
 
 // Hold only the original driver after a dismount. Native AI owns the doors.
@@ -587,6 +642,8 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
                        expired ? "timeout" : gather ? "no pending crew" : "interrupted");
             }
             TraceFleet(unit, driver, "wait-end");
+            if (!gather)
+                unit.pickupSlot = -1;
             unit.waitUntilUs = 0;
         }
         return false;
@@ -609,6 +666,7 @@ bool WaitForCrew(GangTestCarRecord& unit, Ped* driver)
                 printf("gang pickup: driver %d paused pursuit in %u t=%lld\n",
                        unit.driverId, (unsigned)unit.carId, now);
             }
+            RememberPickup(unit, driver);
             driver->SetObjective2(objectives_enum::no_obj_0);
         }
         driver->SetObjective(objectives_enum::wait_in_car_27);
@@ -1396,6 +1454,7 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
     record = GangTestCarRecord {};
     record.generation = GameGeneration();
     record.carId = (u32)car->mCarId;
+    record.ambient = ambient;
 
     // Common faction configuration for independent crew.
     auto configureCrew = [gang](Ped* ped)
@@ -1839,7 +1898,16 @@ void net::engine::MaintainGangTestCars()
         }
         TraceFleet(record, patrolDriver, nullptr);
         const bool drilling = UpdateDrill(record, patrolDriver);
+        const bool pickup = record.pickupSlot >= 0 && record.waitUntilUs && patrolDriver &&
+                            patrolDriver->get_objective() == objectives_enum::wait_in_car_27;
         const bool waiting = WaitForCrew(record, patrolDriver);
+        const int resumeSlot = pickup && !waiting ? record.pickupSlot : -1;
+        if (record.pickupSlot >= 0)
+        {
+            Ped* rival = InGamePed(record.pickupSlot);
+            if (!waiting || !rival || rival->isDead() || GetPlayer(record.pickupSlot)->mWastedOrBusted)
+                record.pickupSlot = -1;
+        }
         if (!drilling && !waiting)
         {
             RecoverDriver(record, patrolDriver);
@@ -1851,6 +1919,8 @@ void net::engine::MaintainGangTestCars()
             !waiting && patrolDriver->get_objective() == objectives_enum::patrol_in_car_43)
         {
             Ped* target = patrolDriver->FindGangPatrolTarget();
+            if (!target && resumeSlot >= 0)
+                target = PickupRival(record, patrolDriver, resumeSlot);
 
             if (target && target != patrolDriver && !target->isDead() && target->mpGang && target->mpGang->mUsed &&
                 target->mCar != patrolDriver->mCar && memcmp(target->mpGang->mName, patrolDriver->mpGang->mName, 4) != 0)
