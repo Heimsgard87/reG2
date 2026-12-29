@@ -1148,6 +1148,44 @@ int net::engine::gangwarfare::FleetCrewFaction(Ped* ped)
     return it == gFleetCrew.end() ? -1 : it->second;
 }
 
+bool net::engine::gangwarfare::FleetFootThreat(
+    int slot, unsigned int id, int& health)
+{
+    if (!GangWarfareEnabled() || id < kPedIdBase)
+        return false;
+
+    Ped* self = InGamePed(slot);
+
+    if (!self || self->isDead() ||
+        self->get_health() <= 0 ||
+        !self->mGameObject || self->mCar ||
+        AtCarDoor(self) || !self->mpGang ||
+        !self->mpGang->mUsed)
+        return false;
+
+    Ped* target = gPedManager->PedById(id - kPedIdBase);
+
+    if (!target || target == self ||
+        target->isDead() || target->get_health() <= 0 ||
+        !target->mGameObject || target->mCar ||
+        AtCarDoor(target))
+        return false;
+
+    const int faction = FleetCrewFaction(target);
+
+    if (faction < 0 || faction >= kGangTestFactionCount)
+        return false;
+
+    const char* own = reinterpret_cast<const char*>(
+        self->mpGang->mName);
+
+    if (memcmp(own, kGangTestFactions[faction].name, 4) == 0)
+        return false;
+
+    health = target->get_health();
+    return true;
+}
+
 void net::engine::gangwarfare::ForgetFleetCrew(Ped* ped)
 {
     if (!ped || !GangWarfareEnabled())

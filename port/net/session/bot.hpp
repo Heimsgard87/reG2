@@ -60,7 +60,8 @@ struct BotView
         int player; // for kPlayer
         float x, y, z;
         int rot;
-        int health; // for kPlayer
+        int health; // for players and eligible fleet crew
+        bool hostileFleet = false;
         bool weapon; // for kPickup: a weapon (else a power-up)
         bool inCar; // for kPlayer: it drives
         int model; // for kCar: its model (car_model_enum: 11 a bus, 54 the tank, 59..61 and 6 a train's); for kPickup: its object model (a weapon: 200 + weapon)
@@ -75,6 +76,15 @@ struct BotView
 
     uint32_t friendlyPlayers = 0;
     bool gangWarfare = false;
+
+    bool IsFleetFootThreat(const Seen& s) const
+    {
+        const float dx = s.x - x, dy = s.y - y;
+        return gangWarfare && hasBody && health > 0 &&
+               !car && s.kind == Seen::kPed &&
+               s.hostileFleet && s.health > 0 &&
+               !s.inCar && dx * dx + dy * dy <= 64.0f;
+    }
 
     bool IsFriendlyPlayer(int player) const
     {

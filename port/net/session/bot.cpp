@@ -785,9 +785,38 @@ class DecidingBot : public net::BotBrain
 // cell), turns to face it and shoots when it is close; backs off and turns when stuck; jumps or steps out of the way of
 // a car driven at it. Without a gun it fetches the best weapon it knows of, unless a fistfight is worth it: the target
 // unarmed, above the 30 health under which punches only knock it down, and hurt by its punches lately.
+const net::BotView::Seen* NearestFleetThreat(
+    const net::BotView& v, float& best,
+    const net::BotWalker* walker = nullptr)
+{
+    const net::BotView::Seen* target = nullptr;
+
+    for (const auto& s : v.seen)
+    {
+        if (!v.IsFleetFootThreat(s))
+            continue;
+
+        const float d = hypotf(s.x - v.x, s.y - v.y);
+
+        if (d < best &&
+            (!walker ||
+             (!walker->Skipped(s.id, v.frame) &&
+              walker->Reachable(v, s.x, s.y, s.z))))
+        {
+            best = d;
+            target = &s;
+        }
+    }
+
+    return target;
+}
+
 class SimpleBot : public DecidingBot
 {
   public:
+    explicit SimpleBot(bool fleetThreats = false)
+        : mFleetThreats(fleetThreats) {}
+
     std::string Describe() const override
     {
         char line[192];
@@ -844,6 +873,13 @@ class SimpleBot : public DecidingBot
                              v.gangWarfare ? &mWalker : nullptr,
                              false, true, true);
         }
+        if (mFleetThreats)
+        {
+            if (const auto* fleet =
+                    NearestFleetThreat(v, best, &mWalker))
+                target = fleet;
+        }
+
         const bool fists = v.guns == 0;
         if (mThrower.Holding() && target && Throwable(v.weapon))
         {
@@ -926,6 +962,7 @@ class SimpleBot : public DecidingBot
         return mWalker.Walk(v, target->id, target->x, target->y, target->z); // far, or round a wall
     }
 
+    bool mFleetThreats = false;
     float mX = 0, mY = 0, mTargetDist = -1;
     int mRot = 0, mFightHealth = 0;
     uint32_t mFightId = 0, mFightSince = 0, mNoFistsUntil = 0;
@@ -1255,6 +1292,7 @@ class HunterBot : public DecidingBot
         Nearest(v, net::BotView::Seen::kPlayer,
         &enemy, false, NULL, false, true);
         Nearest(v, net::BotView::Seen::kCar, &car);
+        NearestFleetThreat(v, enemy);
         mCommit.See(v);
         // On foot with someone within 8 blocks lately: 5 s more on foot before a car (it walked off and came back)
         mNearAt = !v.car && enemy <= 8 ? v.frame : mNearAt;
@@ -1264,7 +1302,7 @@ class HunterBot : public DecidingBot
         return mDriving && !mFoot.Dodging(v) ? drive : foot;
     }
 
-    SimpleBot mFoot;
+    SimpleBot mFoot{true};
     RamBot mCar{true};
     bool mDriving = false;
     uint32_t mNearAt = 0;

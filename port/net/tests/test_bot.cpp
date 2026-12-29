@@ -168,6 +168,43 @@ int main()
     target.x = 104.5f, target.y = 102.5f;
     CHECK(!net::ShotBlocker(v, 100.5f, 102.5f, target));
 
-    printf("net bot tests passed\n");
+    // Gang Warfare fleet threats: both combatants on foot.
+    net::BotView gw;
+    gw.gangWarfare = true;
+    gw.hasBody = true;
+    gw.health = 100;
+
+    net::BotView::Seen crew = {};
+    crew.kind = net::BotView::Seen::kPed;
+    crew.hostileFleet = true;
+    crew.health = 100;
+    crew.x = 4;
+
+    CHECK(gw.IsFleetFootThreat(crew));
+
+    crew.hostileFleet = false;
+    CHECK(!gw.IsFleetFootThreat(crew));
+    crew.hostileFleet = true;
+
+    crew.inCar = true;
+    CHECK(!gw.IsFleetFootThreat(crew));
+    crew.inCar = false;
+
+    gw.car = 1;
+    CHECK(!gw.IsFleetFootThreat(crew));
+    gw.car = 0;
+
+    crew.health = 0;
+    CHECK(!gw.IsFleetFootThreat(crew));
+    crew.health = 100;
+
+    crew.x = 9;
+    CHECK(!gw.IsFleetFootThreat(crew));
+    crew.x = 4;
+
+    gw.gangWarfare = false;
+    CHECK(!gw.IsFleetFootThreat(crew));
+
+    printf("net bot tests passed\\n");
     return 0;
 }

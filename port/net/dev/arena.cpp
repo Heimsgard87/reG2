@@ -8,6 +8,7 @@
 //   teacher would press (a scripted brain, "hunter" by default: for kickstarting), its features
 // and the trainer answers each slot's buttons. With done (the last message, at --ticks) there is no answer.
 #include "arena.hpp"
+#include "../engine/gangwarfare/vehicles.hpp"
 #include <algorithm>
 #include <math.h>
 #include <stdio.h>
@@ -163,6 +164,25 @@ void net::Arena::Think(
             FillBotView(mView, world, (int)i, tick, mNavMap.get());
             mView.friendlyPlayers = i < friendlyMasks.size() ? friendlyMasks[i] : 0;
             mView.gangWarfare = !friendlyMasks.empty();
+
+            if (mView.gangWarfare && !mView.car)
+            {
+                for (BotView::Seen& s : mView.seen)
+                {
+                    const float dx = s.x - mView.x;
+                    const float dy = s.y - mView.y;
+
+                    if (s.kind == BotView::Seen::kPed &&
+                        dx * dx + dy * dy <= 64.0f &&
+                        engine::gangwarfare::FleetFootThreat(
+                            (int)i, s.id, s.health))
+                    {
+                        s.hostileFleet = true;
+                        // Conservatively treat fleet crew as armed.
+                        s.held = 0;
+                    }
+                }
+            }
             mView.stats = &bot.nav;
             mView.pickups = &mPickups;
             // What a client's snapshots would have: every player and train, the rest within its area (server.hpp)

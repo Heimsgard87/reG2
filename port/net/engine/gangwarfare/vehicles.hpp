@@ -17,6 +17,7 @@ namespace net {
 namespace engine {
 namespace gangwarfare {
 int FleetCrewFaction(Ped* ped);
+bool FleetFootThreat(int slot, unsigned int id, int& health);
 void ForgetFleetCrew(Ped* ped);
 }
 }
