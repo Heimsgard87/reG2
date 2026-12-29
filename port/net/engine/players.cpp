@@ -248,7 +248,7 @@ void CountDeath(int i, Player* p, Ped* ped)
         // Clients consume the server's kill awards. Never trace prediction or replay.
         if (!gPortServerKillAwards && GangWarfareEnabled())
         {
-            gangwarfare::TraceFleetDeath(i, ped, killer, killerSlot, gKiller[i]);
+            gKiller[i] = (uint8_t)gangwarfare::GangDeathCredit(i, ped, killer, killerSlot, gKiller[i]);
         }
     }
     gWasDead[i] = dead;
@@ -317,6 +317,13 @@ void AnnounceServerKill(Player* victim, int killer)
     {
         return;
     }
+    if (killer >= kFactionKillerBase && killer < kKillerLaw)
+    {
+        const std::string line = NarrowName(victim) + " was killed by " + kNoticeGangNames[killer - kFactionKillerBase] + ".";
+        const std::wstring hudLine(line.begin(), line.end());
+        gHud_2B00->mMpMessage.ShowText(hudLine.substr(0, 100).c_str());
+        return;
+    }
     Player* by = killer ? GetPlayer(killer - 1) : NULL;
     gPortServerKillNotices = false;
     gHud_2B00->mMpMessage.AnnounceKill(by ? by : victim, victim);
@@ -357,7 +364,7 @@ bool CarryOutDeath(int i, Player* p, Ped* ped, const net::EntityState& e)
     }
     // The snapshot's turn is past the server's respawn of it: the one this death makes here takes the server's zone
     ZoneTurnBack();
-    KillCredited(ped, e.f[kPlayerKiller] == kKillerLaw ? -1 : e.f[kPlayerKiller] - 1);
+    KillCredited(ped, e.f[kPlayerKiller] >= kFactionKillerBase ? -1 : e.f[kPlayerKiller] - 1);
     return true;
 }
 

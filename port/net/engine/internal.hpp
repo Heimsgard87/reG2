@@ -24,6 +24,10 @@ namespace engine
 // first (PutPosition)
 const int kPlayerWeapons = 28; // Player::mWeapons: its own (0..14) and its car weapons (15..27)
 const int kPowerUps = 17; // Player::mPowerUpTimers
+// Reserved values in the six-bit killer field for Gang Warfare HUD notices.
+constexpr int kFactionKillerBase = 60;
+constexpr const char* kNoticeGangCodes[] = {"zaib", "loon", "yaku"};
+constexpr const char* kNoticeGangNames[] = {"Zaibatsu", "the Loonies", "the Yakuza"};
 const int kKillerLaw = 63; // kPlayerKiller: killed by the police
 const int kLyingMax = 60; // Char::mLyingOnFloorTimer's start, a ped's (a player's: 20)
 // A ped's phase (phases.cpp, throws.cpp), the same record in the player and the ped entity from its first field on
