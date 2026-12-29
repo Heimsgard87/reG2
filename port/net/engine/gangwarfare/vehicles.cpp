@@ -76,6 +76,7 @@ struct GangTestCarRecord
     bool traceAlive = false;
     int traceGoal = -1;
     bool ambient = false;
+    bool destructionHandled = false;
     int pickupSlot = -1;
     int pickupPed = 0;
     long long waitUntilUs = 0;
@@ -1138,6 +1139,55 @@ void RefreshFleet()
 }
 } // namespace
 
+bool net::engine::gangwarfare::HandleFleetDestruction(Car* car, Ped* killer)
+{
+    if (!GangWarfareEnabled() || gPortServerKillAwards || !car)
+        return false;
+
+    // RefreshFleet retires wrecks on the next update. Consume this life here,
+    // while the native explosion still has its attacker and the record exists.
+    const int generation = GameGeneration();
+    for (int i = 0; i < kGangTestFleetSize; ++i)
+    {
+        auto& unit = gGangTestCarRecords[i];
+        if (unit.generation != generation || unit.carId != (u32)car->mCarId)
+            continue;
+
+        if (unit.destructionHandled)
+            return true;
+        unit.destructionHandled = true;
+
+        // AwardCarDestroyedScore is also called while sinking. Only a completed
+        // explosion (HandleCarExplosion sets 32001) counts as a combat wreck.
+        if (car->mDamage != 32001 || car->IsBeingCrushed() ||
+            car->IsDespawning() || car->IsMarkedForDespawn() ||
+            !killer || !killer->is_player())
+            return true;
+
+        const int slot = GangCombatOwnerSlot(killer);
+        if (slot < 0)
+            return true;
+
+        // Transport slots include both limos and any fallback van. Both paid
+        // and ambient patrol slots follow them within each faction.
+        const int faction = i / kGangTestCarsPerFaction;
+        const bool transport = i % kGangTestCarsPerFaction < kGangTestVansPerFaction;
+        const int cash = car->mCarInfoIdx == car_model_enum::TANK ? 15000 :
+                         transport ? 5000 : 2000;
+        if (ReportFleetScore(slot, faction, false, cash))
+        {
+            Player* player = killer->mPlayer;
+            const int before = player->GetScore();
+            player->mScores.SetMoney(before + cash);
+            if (FleetDiagnosticsEnabled())
+                printf("[GW CASH] slot=%d car=%u model=%d before=%d after=%d\n",
+                       slot, (unsigned)unit.carId, (int)car->mCarInfoIdx, before, player->GetScore());
+        }
+        return true;
+    }
+    return false;
+}
+
 int net::engine::gangwarfare::FleetCrewFaction(Ped* ped)
 {
     if (!ped || !GangWarfareEnabled())
@@ -1505,7 +1555,7 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
 
     if (recordIndex < 0)
     {
-        return patrolCar ? "Your faction has reached its patrol car limit." : "Your faction has reached its van limit.";
+        return patrolCar ? "Your faction has reached its patrol car limit." : "Your faction has reached its transport limit.";
     }
 
     GangTestCarRecord& record = gGangTestCarRecords[recordIndex];
@@ -1526,7 +1576,7 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
     }
 
     const bool yakuzaTransport = !patrolCar && memcmp(gang->mName, "yaku", 4) == 0;
-    const int vanCandidates[] = {yakuzaTransport ? car_model_enum::LIMO2 : -1,
+    const int vanCandidates[] = {yakuzaTransport ? car_model_enum::LIMO : -1,
                                  memcmp(gang->mName, "loon", 4) == 0 ? car_model_enum::ISETLIMO : -1,
 
                                  car_model_enum::VAN,
@@ -1566,7 +1616,10 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
             bestCapacity = capacity;
         }
 
-        if (capacity >= requestedPassengers)
+        // Prefer Downtown's regular limo even with fewer seats. The phone
+        // already prorates the bill for the crew that actually boards.
+        if (capacity >= requestedPassengers ||
+            (yakuzaTransport && candidate == car_model_enum::LIMO && capacity > 0))
         {
             break;
         }
@@ -1574,7 +1627,7 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
 
     if (model < 0)
     {
-        return patrolCar ? "No suitable patrol car available." : "No suitable van available.";
+        return patrolCar ? "No suitable patrol car available." : "No suitable transport available.";
     }
 
     if (!gPathFinder->FindNearbyTileMatchingSlopeType(ROAD, &x, &y, &z, true) || z == 0)

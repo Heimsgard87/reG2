@@ -1,4 +1,7 @@
 #include "PlayerScoreTracker.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/gangwarfare/vehicles.hpp"
+#endif
 #include "hud_message_priority.hpp"
 #include "voice_line.hpp"
 #include "PlayerCrimeStats.hpp"
@@ -824,6 +827,14 @@ void PlayerScoreTracker::AwardCarDestroyedScore(Car* pCar, Ped* pKiller)
         mCopCarsDestroyed++;
     }
 
+#if defined(GTA2_NET_PLAY)
+    // Keep native statistics and crime reporting, but never stack the multiplied
+    // destruction award or its floating score on a registered fleet vehicle.
+    if (net::engine::gangwarfare::HandleFleetDestruction(pCar, pKiller))
+    {
+        bAwardScore = false;
+    }
+#endif
     u32 car_score_value = GetCarScoreValue(pCar->mCarInfoIdx, car_score_tier::destroyed_2);
     u8 combo = mCarKillCombo;
 

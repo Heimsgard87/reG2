@@ -285,10 +285,10 @@ bool net::Server::Start(const ServerConfig& config, std::string* error)
 
         engine::SetFleetScoreHook(
             [](int playerSlot, int faction,
-               bool fleetKilledPlayer, void* user)
+               bool fleetKilledPlayer, int vehicleCash, void* user)
             {
-                static_cast<Server*>(user)->OnFleetScore(
-                    playerSlot, faction, fleetKilledPlayer);
+                return static_cast<Server*>(user)->OnFleetScore(
+                    playerSlot, faction, fleetKilledPlayer, vehicleCash);
             },
             this);
     }
@@ -2101,22 +2101,22 @@ void net::Server::OnGangFrag(int killer, int victim)
 
     SendGangScores();
 }
-void net::Server::OnFleetScore(int playerSlot, int faction,
-                               bool fleetKilledPlayer)
+bool net::Server::OnFleetScore(int playerSlot, int faction,
+                               bool fleetKilledPlayer, int vehicleCash)
 {
     if (!mConfig.game.gangWarfare ||
         !mStarted ||
         engine::MapChangePending() ||
         engine::CurrentRound().phase != kPhasePlaying)
     {
-        return;
+        return false;
     }
 
     if (playerSlot < 0 || playerSlot >= (int)mSlots.size() ||
         !mSlots[playerSlot].used ||
         faction < 0 || faction >= 3)
     {
-        return;
+        return false;
     }
 
     // Fleet indices differ from the server's GangChoice order.
@@ -2134,7 +2134,7 @@ void net::Server::OnFleetScore(int playerSlot, int faction,
          playerGang != "yakuza") ||
         playerGang == fleetGang)
     {
-        return;
+        return false;
     }
 
     const std::string& scoringGang =
@@ -2142,13 +2142,22 @@ void net::Server::OnFleetScore(int playerSlot, int faction,
 
     const int score = ++mGangScores[scoringGang];
 
-    printf("[GW SCORE] %s +1: %s (total=%d, slot=%d)\n",
-           scoringGang.c_str(),
-           fleetKilledPlayer ? "fleet killed enemy player"
-                             : "enemy fleet crew killed",
-           score, playerSlot);
+    if (vehicleCash)
+    {
+        printf("[GW SCORE] %s +1: enemy %s vehicle destroyed (total=%d, slot=%d, bounty=$%d)\n",
+               scoringGang.c_str(), fleetGang.c_str(), score, playerSlot, vehicleCash);
+    }
+    else
+    {
+        printf("[GW SCORE] %s +1: %s (total=%d, slot=%d)\n",
+               scoringGang.c_str(),
+               fleetKilledPlayer ? "fleet killed enemy player"
+                                 : "enemy fleet crew killed",
+               score, playerSlot);
+    }
 
     SendGangScores();
+    return true;
 }
 
 void net::Server::TryGangRecruitment(int slot, bool notify)

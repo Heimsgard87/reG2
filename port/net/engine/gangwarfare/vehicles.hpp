@@ -1,9 +1,12 @@
 #pragma once
 
+class Car;
 class Ped;
 
 namespace net::engine::gangwarfare
 {
+// True for any registered fleet car, including kills ineligible for a bounty.
+bool HandleFleetDestruction(Car* car, Ped* killer);
 bool KeepFleetPedOffscreen(Ped* ped);
 bool DisableFleetChaseSnap(Ped* ped);
 int GangDeathCredit(int slot, Ped* victim, Ped* killer, int owner, int credit);

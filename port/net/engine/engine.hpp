@@ -70,11 +70,12 @@ typedef void (*GangFragHook)(int killer, int victim, void* user);
 void SetGangFragHook(GangFragHook hook, void* user);
 void ReportGangFrag(int killer, int victim);
 
-typedef void (*FleetScoreHook)(int playerSlot, int faction,
-                               bool fleetKilledPlayer, void* user);
+typedef bool (*FleetScoreHook)(int playerSlot, int faction,
+                               bool fleetKilledPlayer, int vehicleCash, void* user);
 void SetFleetScoreHook(FleetScoreHook hook, void* user);
-void ReportFleetScore(int playerSlot, int faction,
-                      bool fleetKilledPlayer);
+// Returns true only when the server accepted the point. Crew events have no bounty.
+bool ReportFleetScore(int playerSlot, int faction,
+                      bool fleetKilledPlayer, int vehicleCash = 0);
 void ReportGangPhoneTouch(int slot, int pedId, int phoneId);
 int ConsumeGangPhoneTouch(int slot);
 enum class GangPhoneAction

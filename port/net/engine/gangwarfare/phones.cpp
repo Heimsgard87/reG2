@@ -239,7 +239,7 @@ std::string net::engine::UseGangPhone(
                "crew %d, paid $%d\n",
                station->displayName,
                slot,
-               patrolCar ? "patrol car" : "van",
+               patrolCar ? "patrol car" : "transport",
                crewCount,
                cost);
 

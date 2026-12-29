@@ -40,14 +40,11 @@ void net::engine::SetFleetScoreHook(FleetScoreHook hook, void* user)
     gFleetScoreUser = user;
 }
 
-void net::engine::ReportFleetScore(int playerSlot, int faction,
-                                   bool fleetKilledPlayer)
+bool net::engine::ReportFleetScore(int playerSlot, int faction,
+                                   bool fleetKilledPlayer, int vehicleCash)
 {
-    if (gFleetScoreHook)
-    {
-        gFleetScoreHook(playerSlot, faction,
-                        fleetKilledPlayer, gFleetScoreUser);
-    }
+    return gFleetScoreHook && gFleetScoreHook(playerSlot, faction, fleetKilledPlayer,
+                                             vehicleCash, gFleetScoreUser);
 }
 
 net::engine::Round& net::engine::CurrentRound()

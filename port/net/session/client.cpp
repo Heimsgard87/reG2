@@ -1786,13 +1786,14 @@ struct FactionMenuChoice
     std::string name;
     const char* engineName;
     int icon;
+    const char* transport;
 };
 
 const std::vector<FactionMenuChoice> kFactionMenuChoices =
 {
-    {"zaibatsu", "zaib", 66},
-    {"yakuza", "yaku", 65},
-    {"loonies", "loon", 64}
+    {"zaibatsu", "zaib", 66, "Recruit Van"},
+    {"yakuza", "yaku", 65, "Recruit Limo"},
+    {"loonies", "loon", 64, "Recruit Loonie Bin"}
 };
 } // namespace
 
@@ -2349,6 +2350,7 @@ void net::Client::ShowRound()
     const bool choosingFaction = FactionMenuActive();
     int gangPower = -1;
     int gangIcon = -1;
+    const char* transport = "Recruit transport";
 
     if (mConnected && !mLeft && !choosingFaction)
     {
@@ -2376,6 +2378,7 @@ void net::Client::ShowRound()
                     gangIndex)
                 {
                     gangIcon = choice.icon;
+                    transport = choice.transport;
                     break;
                 }
             }
@@ -2471,7 +2474,7 @@ if (!choosingFaction && GangPhoneMenuActive())
             {"Recruit henchmen", 0, gangIcon, "$500 EACH"},
             {"Dispatch patrol car", 0, -1,
              "$" + std::to_string(engine::kGangPhonePatrolCost)},
-            {"Dispatch van", 0, -1,
+            {transport, 0, -1,
              "$" + std::to_string(engine::kGangPhoneVanCost)},
             {"Cancel", 0, -1, ""}
         };
