@@ -404,99 +404,85 @@ void DrawGangScoreHud()
 }
 s32 DrawFactionMenu(s32 w, s32 y, s32 lineHeight)
 {
-    y = DrawCentredWrapped(
-    gFactionMenuIsContracts
-        ? L"CONTRACTS"
-        : gFactionMenuIsPhone
-            ? L"GANG SERVICES"
-            : L"SELECT YOUR FACTION",
-    w, y, lineHeight);
-
-    y += lineHeight;
-
-    s32 menuWidth = 320;
-
-for (FactionMenuLine& row : gFactionChoices)
-{
-    const s32 labelWidth =
-        Frontend::GetMaxTextWidth(
-            row.label.data(), gStyleTextFont);
-
-    const s32 detailWidth =
-        Frontend::GetMaxTextWidth(
-            row.count.data(), gStyleTextFont);
-
-    const s32 requiredWidth =
-        40 + labelWidth + 24 + detailWidth;
-
-    if (requiredWidth > menuWidth)
-    {
-        menuWidth = requiredWidth;
-    }
-}
-
-const s32 left = (w - menuWidth) / 2;
-const s32 right = left + menuWidth;
-
-    for (size_t i = 0; i < gFactionChoices.size(); i++)
-    {
-        FactionMenuLine& row = gFactionChoices[i];
-
-        if (row.icon >= 0)
+    const auto drawIcon = [](int icon, s32 x, s32 centreY) {
+        DrawFigureScaled(sprite_types_enum::user_6, icon, x, centreY, Ang16(0),
+                         palette_types_enum::sprites_2, 0, 0, 0);
+    };
+    const auto drawCell = [](wchar_t* text, s32 x, s32 top, bool selected) {
+        if (selected)
         {
-            DrawFigureScaled(
-                sprite_types_enum::user_6,
-                row.icon,
-                left + 16,
-                y + 8,
-                Ang16(0),
-                palette_types_enum::sprites_2,
-                0, 0, 0);
-        }
-
-        const s32 nameX = left + 40;
-
-        if ((int)i == gFactionCursor)
-        {
-            DrawStringScaledPalette(
-                row.label.data(),
-                nameX, y, gStyleTextFont,
-                palette_types_enum::font_remaps_8,
-                7, 0, 0);
+            DrawStringScaledPalette(text, x, top, gStyleTextFont, palette_types_enum::font_remaps_8, 7, 0, 0);
         }
         else
         {
-            DrawStringScaled(
-                row.label.data(),
-                nameX, y, gStyleTextFont);
+            DrawStringScaled(text, x, top, gStyleTextFont);
         }
+    };
 
-        const s32 countX =
-            right - Frontend::GetMaxTextWidth(
-                row.count.data(), gStyleTextFont);
-
-        DrawStringScaled(
-            row.count.data(),
-            countX, y, gStyleTextFont);
-
-        y += lineHeight + 12;
-    }
-
-    if (gShowGangBalanceHint)
+    // Centre the emblem and title as one unit. Faction selection keeps its individual row emblems.
+    if (gFactionMenuIsPhone)
     {
-        y = DrawCentredWrapped(L"Choose freely. Bots will balance the gangs.", w, y, lineHeight);
+        wchar_t services[] = L"GANG SERVICES";
+        wchar_t contracts[] = L"CONTRACTS";
+        wchar_t* title = gFactionMenuIsContracts ? contracts : services;
+        const s32 badge = gGangPowerIcon >= 0 ? 32 : 0;
+        const s32 left = (w - Frontend::GetMaxTextWidth(title, gStyleTextFont) - badge) / 2;
+        if (badge)
+        {
+            drawIcon(gGangPowerIcon, left + 11, y + lineHeight / 2);
+        }
+        DrawStringScaled(title, left + badge, y, gStyleTextFont);
+        y += lineHeight;
     }
     else
     {
-        y += lineHeight;
+        y = DrawCentredWrapped(L"SELECT YOUR FACTION", w, y, lineHeight);
+    }
+    y += 10;
+
+    const s32 gutter = gFactionMenuIsPhone ? 0 : 36;
+    s32 menuWidth = 300;
+    for (FactionMenuLine& row : gFactionChoices)
+    {
+        const s32 labelWidth = Frontend::GetMaxTextWidth(row.label.data(), gStyleTextFont);
+        const s32 detailWidth = Frontend::GetMaxTextWidth(row.count.data(), gStyleTextFont);
+        const s32 requiredWidth = gutter + labelWidth + 24 + detailWidth;
+        if (requiredWidth > menuWidth)
+        {
+            menuWidth = requiredWidth;
+        }
     }
 
-        return DrawCentredWrapped(
-        gFactionMenuIsPhone
-    ? L"UP / DOWN - ENTER - ESC CANCEL"
-    : L"UP / DOWN - ENTER TO JOIN",
-        w, y, lineHeight);
+    const s32 left = (w - menuWidth) / 2;
+    const s32 right = left + menuWidth;
+    for (size_t i = 0; i < gFactionChoices.size(); ++i)
+    {
+        FactionMenuLine& row = gFactionChoices[i];
+        if (!gFactionMenuIsPhone && row.icon >= 0)
+        {
+            drawIcon(row.icon, left + 12, y + lineHeight / 2);
+        }
+
+        const bool selected = (int)i == gFactionCursor;
+        drawCell(row.label.data(), left + gutter, y, selected);
+        if (row.count[0])
+        {
+            const s32 detailX = right - Frontend::GetMaxTextWidth(row.count.data(), gStyleTextFont);
+            drawCell(row.count.data(), detailX, y, selected);
+        }
+        y += lineHeight + 10;
+    }
+
+    y += 4;
+    if (gShowGangBalanceHint)
+    {
+        y = DrawCentredWrapped(L"BOTS BALANCE THE TEAMS", w, y, lineHeight) + 6;
+    }
+    const wchar_t* controls = gFactionMenuIsPhone ? L"UP / DOWN   ENTER SELECT   ESC CLOSE"
+                                                 : L"UP / DOWN   ENTER TO JOIN";
+    return DrawCentredWrapped(controls, w, y, lineHeight);
 }
+
 bool IsTableRow(const std::vector<wchar_t>& line)
 {
     return std::find(line.begin(), line.end(), (wchar_t)'\t') != line.end();

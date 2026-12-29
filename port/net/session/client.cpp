@@ -15,6 +15,7 @@
 #include <unordered_map>
 #include "Source/input_bits.hpp"
 #include "../engine/gangwarfare/mission_hud.hpp"
+#include "../engine/gangwarfare/recruitment.hpp"
 #include <sstream>
 #include "../engine/gangwarfare/missions.hpp"
 
@@ -1791,9 +1792,9 @@ struct FactionMenuChoice
 
 const std::vector<FactionMenuChoice> kFactionMenuChoices =
 {
-    {"zaibatsu", "zaib", 66, "Recruit Van"},
-    {"yakuza", "yaku", 65, "Recruit Limo"},
-    {"loonies", "loon", 64, "Recruit Loonie Bin"}
+    {"zaibatsu", "zaib", 66, "Dispatch Van"},
+    {"yakuza", "yaku", 65, "Dispatch Limo"},
+    {"loonies", "loon", 64, "Dispatch Loonie Bin"}
 };
 } // namespace
 
@@ -2350,7 +2351,7 @@ void net::Client::ShowRound()
     const bool choosingFaction = FactionMenuActive();
     int gangPower = -1;
     int gangIcon = -1;
-    const char* transport = "Recruit transport";
+    const char* transport = "Dispatch transport";
 
     if (mConnected && !mLeft && !choosingFaction)
     {
@@ -2460,7 +2461,7 @@ if (!choosingFaction && GangPhoneMenuActive())
         const std::vector<engine::FactionMenuRow> contracts =
         {
             {"Interception", 0, -1,
-                "$" + std::to_string(engine::gangwarfare::kContractReward)},
+                "REWARD $" + std::to_string(engine::gangwarfare::kContractReward)},
             {"Cancel", 0, -1, ""}
         };
 
@@ -2471,8 +2472,9 @@ if (!choosingFaction && GangPhoneMenuActive())
     {
         const std::vector<engine::FactionMenuRow> services =
         {
-            {"Recruit henchmen", 0, gangIcon, "$500 EACH"},
-            {"Dispatch patrol car", 0, -1,
+            {"Hire SMG henchmen", 0, -1,
+             "$" + std::to_string(engine::gangwarfare::kGangPhoneRecruitCost) + " EACH"},
+            {"Dispatch patrol", 0, -1,
              "$" + std::to_string(engine::kGangPhonePatrolCost)},
             {transport, 0, -1,
              "$" + std::to_string(engine::kGangPhoneVanCost)},
