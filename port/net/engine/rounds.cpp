@@ -17,6 +17,8 @@ namespace
 {
     net::engine::GangFragHook gGangFragHook = nullptr;
     void* gGangFragUser = nullptr;
+    net::engine::FleetScoreHook gFleetScoreHook = nullptr;
+    void* gFleetScoreUser = nullptr;
 }
 
 void net::engine::SetGangFragHook(GangFragHook hook, void* user)
@@ -32,6 +34,22 @@ void net::engine::ReportGangFrag(int killer, int victim)
         gGangFragHook(killer, victim, gGangFragUser);
     }
 }
+void net::engine::SetFleetScoreHook(FleetScoreHook hook, void* user)
+{
+    gFleetScoreHook = hook;
+    gFleetScoreUser = user;
+}
+
+void net::engine::ReportFleetScore(int playerSlot, int faction,
+                                   bool fleetKilledPlayer)
+{
+    if (gFleetScoreHook)
+    {
+        gFleetScoreHook(playerSlot, faction,
+                        fleetKilledPlayer, gFleetScoreUser);
+    }
+}
+
 net::engine::Round& net::engine::CurrentRound()
 {
     static Round round;

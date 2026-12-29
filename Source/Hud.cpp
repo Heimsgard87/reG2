@@ -1,5 +1,8 @@
 #define FIX16_POINT_ZERO kFpZero_7064C0
 #include "Hud.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "../port/net/engine/engine.hpp"
+#endif
 #if defined(GTA2_PORT)
 // Port: AUTOSAVE, RETRY JOBS, the pause menu, the day and night cycle, the frame loop, TWIN STICK and the MINIMAP on
 // the HUD.
@@ -2907,7 +2910,12 @@ void Hud_MpMessage::AnnounceKill(Player* killer, Player* victim)
     {
         if (victim->IsUser())
         {
-            swprintf(tmpBuff, gText_0x14->Find("mpkill1"));
+#if defined(GTA2_NET_PLAY)
+            if (net::engine::GangWarfareEnabled())
+                swprintf(tmpBuff, L"Well, that didn't work!");
+            else
+#endif
+                swprintf(tmpBuff, gText_0x14->Find("mpkill1"));
             this->ShowText(tmpBuff);
             return;
         }
@@ -2922,7 +2930,12 @@ void Hud_MpMessage::AnnounceKill(Player* killer, Player* victim)
     }
     else if (victim == killer)
     {
-        swprintf(tmpBuff, L"%s %s", victim->mPlayerName, gText_0x14->Find("mpkill5"));
+#if defined(GTA2_NET_PLAY)
+        if (net::engine::GangWarfareEnabled())
+            swprintf(tmpBuff, L"%s didn't make it.", victim->mPlayerName);
+        else
+#endif
+            swprintf(tmpBuff, L"%s %s", victim->mPlayerName, gText_0x14->Find("mpkill5"));
     }
     else
     {

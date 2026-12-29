@@ -15,6 +15,7 @@
 #include "Source/ped_graphic_type.hpp"
 #include <stdlib.h>
 #include <random>
+#include <unordered_map>
 #include <string.h>
 #include "Gang.hpp"
 #include "Source/PathFinder.hpp"
@@ -125,6 +126,26 @@ constexpr FleetStyle kGangTestFactions[kGangTestFactionCount] = {
 };
 
 GangTestCarRecord gGangTestCarRecords[kGangTestFleetSize];
+
+// Crew identity survives the destruction of its original vehicle.
+std::unordered_map<int, int> gFleetCrew;
+int gFleetCrewGeneration = -1;
+
+void SyncFleetCrewGeneration()
+{
+    const int generation = net::engine::GameGeneration();
+    if (gFleetCrewGeneration != generation)
+    {
+        gFleetCrew.clear();
+        gFleetCrewGeneration = generation;
+    }
+}
+
+void RegisterFleetCrew(Ped* ped, int faction)
+{
+    SyncFleetCrewGeneration();
+    gFleetCrew[(int)ped->get_id()] = faction;
+}
 
 struct GangTestCarSelection
 {
@@ -1117,6 +1138,25 @@ void RefreshFleet()
 }
 } // namespace
 
+int net::engine::gangwarfare::FleetCrewFaction(Ped* ped)
+{
+    if (!ped || !GangWarfareEnabled())
+        return -1;
+
+    SyncFleetCrewGeneration();
+    const auto it = gFleetCrew.find((int)ped->get_id());
+    return it == gFleetCrew.end() ? -1 : it->second;
+}
+
+void net::engine::gangwarfare::ForgetFleetCrew(Ped* ped)
+{
+    if (!ped || !GangWarfareEnabled())
+        return;
+
+    SyncFleetCrewGeneration();
+    gFleetCrew.erase((int)ped->get_id());
+}
+
 bool net::engine::gangwarfare::KeepFleetPedOffscreen(Ped* ped)
 {
     // This hook runs only at the native off-screen cleanup decision.
@@ -1287,11 +1327,10 @@ int net::engine::gangwarfare::GangDeathCredit(int slot, Ped* victim, Ped* killer
     };
     if (!credit && killer && killer != victim && !killer->mPlayer && owner < 0)
     {
-        const char* gang = car ? faction : gangName(killer);
-        for (int i = 0; i < 3; ++i)
+        const int fleetFaction = FleetCrewFaction(killer);
+        if (fleetFaction >= 0 && fleetFaction < 3)
         {
-            if (memcmp(gang, kNoticeGangCodes[i], 4) == 0)
-                credit = kFactionKillerBase + i;
+            credit = kFactionKillerBase + fleetFaction;
         }
     }
     if (!enabled)
@@ -1584,6 +1623,7 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
 
     driver->SpawnPedInCar(car);
     record.driverId = (int)driver->get_id();
+    RegisterFleetCrew(driver, factionIndex);
 
     driver->SetObjective(objectives_enum::patrol_in_car_43);
 
@@ -1610,6 +1650,7 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
         passenger->EnterCarAsPassenger(car);
 
         record.passengers[i].id = (int)passenger->get_id();
+        RegisterFleetCrew(passenger, factionIndex);
 
         ++crewCount;
 

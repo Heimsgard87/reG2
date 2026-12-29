@@ -319,10 +319,8 @@ void AnnounceServerKill(Player* victim, int killer)
     }
     if (killer >= kFactionKillerBase && killer < kKillerLaw)
     {
-        const std::string line = NarrowName(victim) + " was killed by " + kNoticeGangNames[killer - kFactionKillerBase] + ".";
-        const std::wstring hudLine(line.begin(), line.end());
-        gHud_2B00->mMpMessage.ShowText(hudLine.substr(0, 100).c_str());
-        return;
+        // Use the native uncredited death announcement.
+        killer = 0;
     }
     Player* by = killer ? GetPlayer(killer - 1) : NULL;
     gPortServerKillNotices = false;

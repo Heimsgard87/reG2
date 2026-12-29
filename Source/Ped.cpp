@@ -2744,6 +2744,9 @@ void Ped::Deallocate()
         return;
     }
 #endif
+#if defined(GTA2_NET_PLAY)
+    net::engine::gangwarfare::ForgetFleetCrew(this);
+#endif
     switch (mOccupation)
     {
         case ped_ocupation_enum::mugger:
@@ -11771,6 +11774,34 @@ void Ped::UpdateStatsForKiller()
 
                 const int victimSlot =
                     net::engine::GangCombatOwnerSlot(this);
+
+                const int killerFleet =
+                    net::engine::gangwarfare::FleetCrewFaction(pKillerPed);
+
+                const int victimFleet =
+                    net::engine::gangwarfare::FleetCrewFaction(this);
+
+                // Keep existing player-owned combat scoring intact.
+                // New fleet points never modify personal frags.
+                if (!(killerSlot >= 0 && victimSlot >= 0))
+                {
+                    if (pKillerPed->is_player() &&
+                        killerSlot >= 0 &&
+                        killerFleet < 0 &&
+                        victimFleet >= 0)
+                    {
+                        net::engine::ReportFleetScore(
+                            killerSlot, victimFleet, false);
+                    }
+                    else if (is_player() &&
+                             victimSlot >= 0 &&
+                             victimFleet < 0 &&
+                             killerFleet >= 0)
+                    {
+                        net::engine::ReportFleetScore(
+                            victimSlot, killerFleet, true);
+                    }
+                }
 
                 if (killerSlot >= 0 && victimSlot >= 0)
                 {

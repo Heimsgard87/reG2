@@ -11,3 +11,13 @@ bool KeepFleetPursuit(Ped* ped);
 bool IsUndamagedPatrolDriver(Ped* ped);
 inline constexpr int kGangTestMaxPassengers = 4;
 }
+
+// Independent fleet crew identity, retained after vehicle destruction.
+namespace net {
+namespace engine {
+namespace gangwarfare {
+int FleetCrewFaction(Ped* ped);
+void ForgetFleetCrew(Ped* ped);
+}
+}
+}
