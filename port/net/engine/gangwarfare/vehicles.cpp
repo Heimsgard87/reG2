@@ -1216,6 +1216,18 @@ bool net::engine::gangwarfare::DisableFleetChaseSnap(Ped* ped)
         return false;
     }
 
+    // A/B test the pre-068760550 native catch-up only against player slots.
+    static const bool nativePlayerSnap = [] {
+        const char* value = getenv("REG2_GW_NATIVE_SNAP");
+        return value && strcmp(value, "1") == 0;
+    }();
+    if (nativePlayerSnap)
+    {
+        Ped* target = ped->get_objective_target_ped();
+        if (target && target->mPlayer)
+            return false;
+    }
+
     // Client replicas have the gang marker but no dispatch roster.
     if (IsServerPed(ped))
     {
