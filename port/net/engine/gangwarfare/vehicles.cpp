@@ -1370,7 +1370,9 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
         return "Vehicle style unavailable.";
     }
 
-    const int vanCandidates[] = {memcmp(gang->mName, "loon", 4) == 0 ? car_model_enum::ISETLIMO : -1,
+    const bool yakuzaTransport = !patrolCar && memcmp(gang->mName, "yaku", 4) == 0;
+    const int vanCandidates[] = {yakuzaTransport ? car_model_enum::LIMO2 : -1,
+                                 memcmp(gang->mName, "loon", 4) == 0 ? car_model_enum::ISETLIMO : -1,
 
                                  car_model_enum::VAN,
                                  car_model_enum::bank_van,
@@ -1545,6 +1547,11 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
     const u8 icon = gang->mArrowColour >= 1 && gang->mArrowColour <= 7 ? gang->mArrowColour : style.icon;
     car->mCarSprite->SetRemap(remap);
     car->AttachGangIcon(icon);
+    if (yakuzaTransport && FleetDiagnosticsEnabled())
+    {
+        printf("gang transport: yaku car=%u model=%d seats=%d crew=%d icon=%d\n",
+               (unsigned)record.carId, model, capacity, crewCount, (int)icon);
+    }
 
     printf("gang vehicle: %.4s dispatched with %d crew "
            "at (%.2f, %.2f, %.2f)\n",
