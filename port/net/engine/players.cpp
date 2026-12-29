@@ -1,6 +1,7 @@
 // port/net (port/docs/netcode.md, "Entities"): the players as snapshot entities,
 // and the server's put into a client's game: health, deaths, weapons, power-ups, its car, its place.
 #include "internal.hpp"
+#include "gangwarfare/vehicles.hpp"
 #include "world.hpp"
 #include "../core/protocol.hpp"
 #include "dev/dev.hpp"
@@ -244,6 +245,11 @@ void CountDeath(int i, Player* p, Ped* ped)
     gKiller[i] = killer && killer->IsLawEnforcement()
     ? kKillerLaw
     : (uint8_t)(killerSlot + 1);
+        // Clients consume the server's kill awards. Never trace prediction or replay.
+        if (!gPortServerKillAwards && GangWarfareEnabled())
+        {
+            gangwarfare::TraceFleetDeath(i, ped, killer, killerSlot, gKiller[i]);
+        }
     }
     gWasDead[i] = dead;
 }

@@ -1244,6 +1244,60 @@ bool net::engine::gangwarfare::DisableFleetChaseSnap(Ped* ped)
     return false;
 }
 
+// Observe the existing death edge before an unowned killer becomes a generic HUD notice.
+// A dispatch ID identifies crew membership, not the weapon or the vehicle that struck the victim.
+void net::engine::gangwarfare::TraceFleetDeath(int slot, Ped* victim, Ped* killer, int owner, int credit)
+{
+    static const bool enabled = [] {
+        const char* value = getenv("REG2_GW_DEATHS");
+        return value && strcmp(value, "1") == 0;
+    }();
+    if (!enabled)
+        return;
+
+    const int id = (int)victim->mKillerId;
+    const int generation = GameGeneration();
+    const char* role = "none";
+    const char* faction = "none";
+    const char* dispatch = "none";
+    unsigned car = 0;
+    if (id > 0)
+    {
+        for (int i = 0; i < kGangTestFleetSize; ++i)
+        {
+            const GangTestCarRecord& unit = gGangTestCarRecords[i];
+            if (unit.generation != generation || !unit.carId)
+                continue;
+            const bool driver = unit.driverId == id;
+            bool passenger = false;
+            for (const GangTestPassenger& seat : unit.passengers)
+                passenger |= seat.id == id;
+            if (!driver && !passenger)
+                continue;
+            role = driver ? "driver" : "passenger";
+            car = (unsigned)unit.carId;
+            faction = kGangTestFactions[i / kGangTestCarsPerFaction].name;
+            dispatch = unit.ambient ? "ambient" : "ordered";
+            break;
+        }
+    }
+
+    const auto gangName = [](Ped* p) -> const char* {
+        return p && p->mpGang && p->mpGang->mUsed ? reinterpret_cast<const char*>(p->mpGang->mName) : "none";
+    };
+    const char* source = !id ? "unknown" : !killer ? "unresolved" : killer == victim ? "self" :
+                         credit == kKillerLaw ? "law" : killer->mPlayer ? "player" :
+                         owner >= 0 ? "follower" : car ? "fleet" : "other_npc";
+    const char* notice = credit == kKillerLaw ? "suppressed" : !credit ? "victim_fallback" :
+                         credit == slot + 1 ? "own_slot" : "player_credit";
+    printf("gang death: t=%lld gen=%d victimSlot=%d victimPed=%d victimGang=%.4s killerPed=%d "
+           "source=%s killerGang=%.4s ownerSlot=%d dispatch=%s role=%s fleetGang=%.4s dispatchCar=%u "
+           "killerInCar=%u notice=%s\n",
+           GameNowUs(), generation, slot, (int)victim->get_id(), gangName(victim), id,
+           source, gangName(killer), owner, dispatch, role, faction, car,
+           killer && killer->mCar ? (unsigned)killer->mCar->mCarId : 0u, notice);
+}
+
 bool net::engine::gangwarfare::KeepFleetPursuit(Ped* ped)
 {
     if (!ped || ped->mPlayer || !ped->mCar || ped->get_objective() != objectives_enum::kill_char_any_means_19 ||
