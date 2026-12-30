@@ -48,16 +48,22 @@ struct Contract
 
 Contract gContracts[MAX_PLAYERS];
 std::map<std::string, long long> gFactionCooldowns;
-int gFactionCooldownGeneration = -1;
+std::vector<int> gRetiringCars;
+int gMissionGeneration = -1;
+
+void CheckMissionGeneration()
+{
+    if (gMissionGeneration != GameGeneration())
+    {
+        gFactionCooldowns.clear();
+        gRetiringCars.clear();
+        gMissionGeneration = GameGeneration();
+    }
+}
 
 long long& GetFactionCooldown(const std::string& faction)
 {
-    if (gFactionCooldownGeneration != GameGeneration())
-    {
-        gFactionCooldowns.clear();
-        gFactionCooldownGeneration = GameGeneration();
-    }
-
+    CheckMissionGeneration();
     return gFactionCooldowns[faction];
 }
 
@@ -373,19 +379,19 @@ void FinishContract(Contract& contract)
     }
 }
 
-void RetireTarget(Contract& contract)
+void RetireTarget(int& carId)
 {
-    Car* car = FindContractCar(contract.carId);
+    Car* car = FindContractCar(carId);
 
     if (!car || !car->mCarSprite || IsWrecked(car))
     {
-        contract.carId = -1;
+        carId = -1;
         return;
     }
 
     if (car->GetCarKind() != car_kind::mission_car_8)
     {
-        contract.carId = -1;
+        carId = -1;
         return;
     }
 
@@ -401,11 +407,44 @@ void RetireTarget(Contract& contract)
 
     car->ReassignCarStats(car_kind::recycled_1);
 
-    printf("gang mission: car %d returned to ordinary traffic\n", contract.carId);
+    printf("gang mission: car %d returned to ordinary traffic\n", carId);
 
-    contract.carId = -1;
+    carId = -1;
 }
 } // namespace
+
+void ReleaseContractSlot(int slot)
+{
+    if (!GangWarfareEnabled() || MapChangePending() || !ValidSlot(slot))
+    {
+        return;
+    }
+
+    CheckMissionGeneration();
+    Contract& contract = GetContract(slot);
+    if (contract.active)
+    {
+        FinishContract(contract);
+        printf("gang mission: slot %d released target car %d without payout\n", slot, contract.carId);
+    }
+
+    // An occupied car may outlive its owner. Retry independently of the next slot occupant.
+    if (contract.carId >= 0)
+    {
+        gRetiringCars.push_back(contract.carId);
+    }
+    contract = Contract {};
+}
+
+void EndContractRound()
+{
+    for (int slot = 0; slot < MAX_PLAYERS; ++slot)
+    {
+        ReleaseContractSlot(slot);
+    }
+    gFactionCooldowns.clear();
+}
+
 bool IsEvadingContractCar(const Car* car)
 {
     if (!car || !car->mDriver || !car->mpChaseTask || !GangWarfareEnabled())
@@ -662,6 +701,20 @@ std::vector<ContractNotice> MaintainContracts()
         return notices;
     }
 
+    CheckMissionGeneration();
+    for (auto it = gRetiringCars.begin(); it != gRetiringCars.end();)
+    {
+        RetireTarget(*it);
+        if (*it < 0)
+        {
+            it = gRetiringCars.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+
     for (int slot = 0; slot < MAX_PLAYERS; ++slot)
     {
         Contract& contract = GetContract(slot);
@@ -670,7 +723,7 @@ std::vector<ContractNotice> MaintainContracts()
         {
             if (contract.carId >= 0)
             {
-                RetireTarget(contract);
+                RetireTarget(contract.carId);
             }
 
             continue;

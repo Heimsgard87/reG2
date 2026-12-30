@@ -389,6 +389,10 @@ void net::Server::MakeRoom(int slot)
         mTransport->Disconnect(s.peer);
     }
     printf("net: player %d (%s) makes room for a player\n", slot, name.c_str());
+    if (mStarted && mConfig.game.gangWarfare)
+    {
+        engine::gangwarfare::ReleaseContractSlot(slot);
+    }
     mRounds.Left(slot);
     s = Slot(); // the name and token aren't kept for a return
     if (!engine::MapChangePending())
@@ -1156,6 +1160,10 @@ void net::Server::OnEvent(const TransportEvent& e)
             {
                 engine::TakeOutOfGame(slot);
             }
+            if (mStarted && mConfig.game.gangWarfare)
+            {
+                engine::gangwarfare::ReleaseContractSlot(slot);
+            }
             mRounds.Left(slot);
             Notice(-1, name + " left");
         }
@@ -1330,7 +1338,14 @@ void net::Server::Carry(const RoundActions& actions)
     {
         Notice(n.first, n.second);
     }
-            if (actions.newRound)
+    const bool leavingPlay = engine::CurrentRound().phase == kPhasePlaying && mRounds.State().phase != kPhasePlaying;
+    if (mStarted && mConfig.game.gangWarfare && !engine::MapChangePending() &&
+        (leavingPlay || actions.newRound || actions.changeMap >= 0))
+    {
+        engine::gangwarfare::EndContractRound();
+        SendGangMissionTargets();
+    }
+    if (actions.newRound)
     {
         mGangScores.clear();
         SendGangScores();
@@ -1639,11 +1654,6 @@ void net::Server::SendGangPhoneMenu(int slot, bool open, bool contracts)
 }
 void net::Server::SendGangMissionTargets()
 {
-    if (mTick % 2 != 0)
-    {
-        return;
-    }
-
     for (size_t i = 0; i < mSlots.size(); ++i)
     {
         Slot& s = mSlots[i];
@@ -1659,7 +1669,8 @@ void net::Server::SendGangMissionTargets()
             engine::gangwarfare::ContractNavigationTarget(
                 (int)i, x, y, z);
 
-        if (!active && !s.gangMissionArrowSent)
+        // Throttle position updates, but send the final clear immediately.
+        if (active ? mTick % 2 != 0 : !s.gangMissionArrowSent)
         {
             continue;
         }
@@ -1719,6 +1730,10 @@ void net::Server::Kick(int slot)
     mTransport->Flush();
     mTransport->Disconnect(s.peer);
     printf("net: player %d (%s) kicked\n", slot, s.name.c_str());
+    if (mStarted && mConfig.game.gangWarfare)
+    {
+        engine::gangwarfare::ReleaseContractSlot(slot);
+    }
     mRounds.Left(slot);
     const std::string name = s.name;
     engine::SetArenaBotSpawnSlot(slot, false);

@@ -17,6 +17,8 @@ struct ContractNotice
 std::string StartContract(int slot, bool* accepted = nullptr);
 std::string ContractStatus(int slot);
 std::string CancelContract(int slot);
+void ReleaseContractSlot(int slot);
+void EndContractRound();
 std::vector<ContractNotice> MaintainContracts();
 
 bool ContractNavigationTarget(int slot, int& x, int& y, int& z);
