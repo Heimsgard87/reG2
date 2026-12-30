@@ -450,6 +450,12 @@ void PrintSoundDiag(const char* when);
 // those are the same (mapped) ped
 void DriverStats(const Snapshot& snap, int* pSent, int* pDriven, int* pSame);
 // Traffic cars: how many the snapshot has with the shared traffic driver, and how many have it here too
+struct TrafficObserver
+{
+    int slot;
+    bool bot;
+};
+void LogCivilianTraffic(uint32_t tick, const std::vector<TrafficObserver>& observers);
 void TrafficDriverStats(const Snapshot& snap, int* pSent, int* pSame);
 
 // --- Over the frame (overlay.cpp) ---

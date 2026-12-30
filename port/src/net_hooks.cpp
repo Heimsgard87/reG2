@@ -19,6 +19,7 @@ void (*gPortDeathCryHook)(const char*, s32, s32, const sound_0x68&);
 int gPortSoundSide;
 bool gPortServer;
 bool gPortNoRumble;
+bool (*gPortAllowCivilianTraffic)(Player*) = nullptr;
 s32 gPortTrafficCap = 16;
 s32 gPortSpawnPlayers = 1;
 void (*gPortAfterPlayersHook)();

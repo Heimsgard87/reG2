@@ -2426,6 +2426,23 @@ engine::Capture(world);
         SendPings();
     }
     mTransport->Flush();
+    if (mConfig.game.gangWarfare && mTick % 60 == 0)
+    {
+        static const bool traceTraffic = getenv("GW_TRAFFIC_TRACE") && !strcmp(getenv("GW_TRAFFIC_TRACE"), "1");
+        if (traceTraffic)
+        {
+            std::vector<engine::TrafficObserver> observers;
+            for (size_t i = 0; i < mSlots.size(); ++i)
+            {
+                const Slot& s = mSlots[i];
+                if (s.used)
+                {
+                    observers.push_back({(int)i, s.bot || s.peer == kArenaPeer});
+                }
+            }
+            engine::LogCivilianTraffic(mTick, observers);
+        }
+    }
     if (mTick % 300 == 0)
     {
         PrintStats(world);

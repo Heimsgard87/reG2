@@ -94,6 +94,8 @@ extern bool gPortServer;
 // No pad vibration from the game's events (rumble.cpp): a network server's, whose local player is slot 0's remote one,
 // and a client's resimulation, whose hits and crashes were felt when those ticks were predicted
 extern bool gPortNoRumble;
+// Optional server admission check for a native civilian spawn at a player's camera.
+extern bool (*gPortAllowCivilianTraffic)(Player*);
 extern s32 gPortTrafficCap; // the ambient traffic cars per player: 16, or a network server's --traffic
 // The players the ambient traffic and peds are for (Car.cpp, Char_Pool.cpp: the game's limits are for the whole game, and
 // the first players' cameras took them all); 1 but on a network server

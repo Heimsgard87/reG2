@@ -7747,6 +7747,12 @@ bool TrafficSpawner::SpawnTrafficCar(s32 spawn_type, s32 arrow_direction, s32 bl
                                 else
                                 {
 #if defined(GTA2_PORT)
+                                    if (gPortAllowCivilianTraffic && traffic_category >= k_traffic_good &&
+                                        traffic_category <= k_traffic_average && gPolice_7B8->mHighestCrewTypeInPursuit != crew_type::army_6 &&
+                                        !gPortAllowCivilianTraffic(mPlayer))
+                                    {
+                                        return false;
+                                    }
                                     // Its driver, or police crew, below: InitCarAIControl gives no AI to a car without one
                                     if (!PortRoomForPeds(2 + kPortAmbientPedReserve, false, "a traffic car"))
                                     {

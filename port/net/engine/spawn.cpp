@@ -30,6 +30,44 @@ namespace
 {
 int gSpawnLead[MAX_PLAYERS];
 
+// Give the last few free slots to sparse streets. At the default six-player
+// limit of 48, the last 12, 6 and 3 slots favour areas below 8, 4 and 2 cars.
+// Count cars around the current position, so nearby players share the supply
+// and a driver leaving a busy street can immediately qualify again.
+bool AllowCivilianTraffic(Player* player)
+{
+    const int limit = PortTrafficLimit();
+    const int remaining = limit - gCarManager_6C->mRecycledCars - gCarManager_6C->mProtoRecycledCars;
+    if (gPortSpawnPlayers < 2 || remaining > limit / 4 || !player)
+    {
+        return true;
+    }
+
+    float x, y;
+    if (!net::engine::PlayerPosition(player->get_idx(), &x, &y))
+    {
+        return true;
+    }
+    const int target = remaining <= limit / 16 ? 2 : remaining <= limit / 8 ? 4 : 8;
+    int nearby = 0;
+    for (Car* car = gCar_BC_Pool->mPool.mpPrev; car; car = car->mpNext)
+    {
+        if ((car->GetCarKind() != car_kind::recycled_1 && car->GetCarKind() != car_kind::proto_recycled_2) ||
+            !car->mCarSprite || !net::engine::IsSpareDriver(car->mDriver) || net::engine::IsWrecked(car) ||
+            car->IsDespawning() || car->IsMarkedForDespawn())
+        {
+            continue;
+        }
+        const float dx = car->mCarSprite->mXy.x.ToFloat() - x;
+        const float dy = car->mCarSprite->mXy.y.ToFloat() - y;
+        if (dx * dx + dy * dy <= 16 * 16 && ++nearby >= target)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The network view (16:9 at the server's zoom step, ReadScreenSettings, PortCameraZoom) of a camera of another size: a
 // client's own (its window), the others' (640x480). Only the bounds: a client's own still draws at its window's size
 void NetworkBounds(Camera* c)
@@ -125,6 +163,7 @@ std::string net::engine::SpawnStats()
 
 void net::engine::InstallNetworkViews(bool on)
 {
+    gPortAllowCivilianTraffic = on && !gPortNetFrameLoop && GangWarfareEnabled() ? AllowCivilianTraffic : nullptr;
     gPortAfterPlayersHook = on ? NetworkViews : NULL;
     memset(gSpawnLead, 0, sizeof(gSpawnLead));
 }
