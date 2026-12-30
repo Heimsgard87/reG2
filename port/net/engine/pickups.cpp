@@ -4,6 +4,7 @@
 // (Object_5C::NewPhysicsObj, as the game drops one) and removes those the server no longer has (collected, or
 // its own: one it collected in a prediction comes back while the server still has it).
 #include "internal.hpp"
+#include "gangwarfare/shops.hpp"
 #include "dev/dev.hpp"
 #include "Source/Object_5C.hpp"
 #include "Source/ObjectPool.hpp"
@@ -112,13 +113,14 @@ void net::engine::ApplyPickups(const Snapshot& snap)
             continue;
         }
         seen.insert(e.id);
+        const bool display = gangwarfare::IsShopDisplay(e.f[kObjModel], e.f[kObjIdx], e.f[kObjX], e.f[kObjY], e.f[kObjZ]);
         auto it = gObjects.find(e.id);
         Object* o = it != gObjects.end() ? it->second : NULL;
         if (o && EntityAge(e))
         {
             continue; // the state the client already has
         }
-        if (o && (o->mModel != e.f[kObjModel] || !Near(o->mSprite, e.f[kObjX], e.f[kObjY], kSamePlace)))
+        if (o && (o->mModel != e.f[kObjModel] || gangwarfare::IsShopDisplay(o) != display || !Near(o->mSprite, e.f[kObjX], e.f[kObjY], kSamePlace)))
         {
             static int sLogged;
             if (Debug().pickupLog && sLogged++ < 20)
@@ -138,7 +140,8 @@ void net::engine::ApplyPickups(const Snapshot& snap)
         {
             for (Object* c : live)
             {
-                if (!mapped.count(c) && !remade.count(c) && c->mModel == e.f[kObjModel] && Near(c->mSprite, e.f[kObjX], e.f[kObjY], kSamePlace))
+                if (!mapped.count(c) && !remade.count(c) && c->mModel == e.f[kObjModel] &&
+                    gangwarfare::IsShopDisplay(c) == display && Near(c->mSprite, e.f[kObjX], e.f[kObjY], kSamePlace))
                 {
                     o = c; // this game's own, the same one
                     break;
@@ -215,7 +218,7 @@ void net::engine::WeaponPickups(std::vector<PickupSpot>& out)
 {
     out.clear();
     ForEachObject([&](Object* o) {
-        if (o->mModel >= 200 && o->mModel <= 227) // Ped::HandlePickupCollision
+        if (o->mModel >= 200 && o->mModel <= 227 && !gangwarfare::IsShopDisplay(o)) // Ped::HandlePickupCollision
         {
             const Sprite* s = o->mSprite;
             out.push_back(PickupSpot{s->mXy.x.ToFloat(), s->mXy.y.ToFloat(), s->mZpos.ToFloat(), o->mModel});
@@ -225,5 +228,10 @@ void net::engine::WeaponPickups(std::vector<PickupSpot>& out)
 
 int net::engine::PickupModel(const EntityState& e)
 {
-    return e.type == kEntityObject ? e.f[kObjModel] : 0;
+    // Bots must not seek a paid display as a free weapon.
+    if (e.type != kEntityObject || gangwarfare::IsShopDisplay(e.f[kObjModel], e.f[kObjIdx], e.f[kObjX], e.f[kObjY], e.f[kObjZ]))
+    {
+        return 0;
+    }
+    return e.f[kObjModel];
 }

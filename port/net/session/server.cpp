@@ -16,6 +16,7 @@
 #include "Source/enums.hpp"
 #include "../engine/gangwarfare/missions.hpp"
 #include "../engine/gangwarfare/mission_phones.hpp"
+#include "../engine/gangwarfare/shops.hpp"
 
 namespace
 {
@@ -2222,6 +2223,11 @@ void net::Server::RunGangRecruitment()
         return;
     }
 
+    if (mStarted && !engine::MapChangePending())
+    {
+        engine::gangwarfare::MaintainShop(mConfig.game.gmp);
+    }
+
     for (size_t i = 0; i < mSlots.size(); i++)
     {
         Slot& s = mSlots[i];
@@ -2234,6 +2240,13 @@ void net::Server::RunGangRecruitment()
                 !engine::MapChangePending() &&
                 engine::CurrentRound().phase == kPhasePlaying &&
                 s.used;
+
+        const std::string purchase = engine::gangwarfare::VisitShop(
+            (int)i, servicesAllowed && !s.bot && s.gangDeployed, s.gangAffiliation);
+        if (!purchase.empty())
+        {
+            Notice((int)i, purchase);
+        }
 
         const bool missionNearby =
             servicesAllowed &&

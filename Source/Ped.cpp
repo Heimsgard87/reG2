@@ -70,6 +70,7 @@
 #if defined(GTA2_NET_PLAY)
 #include "port/net/engine/engine.hpp"
 #include "port/net/engine/gangwarfare/vehicles.hpp"
+#include "port/net/engine/gangwarfare/shops.hpp"
 #endif
 
 // Modes of ChangePedStatesByMode: the ped_state_1/ped_state_2 pair each one sets
@@ -2406,6 +2407,12 @@ bool Ped::AddWeaponWithAmmo(s32 weapon_kind, char_type ammo)
 MATCH_FUNC(0x45de80)
 bool Ped::HandlePickupCollision(Object* pPickUp)
 {
+#if defined(GTA2_NET_PLAY)
+    if (net::engine::gangwarfare::IsShopDisplay(pPickUp))
+    {
+        return false; // Persistent shop display. Only the server can sell the weapon.
+    }
+#endif
     bool bCollected;
     if (this->mPedType != ped_type::player_2)
     {
