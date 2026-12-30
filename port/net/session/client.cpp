@@ -15,7 +15,6 @@
 #include <unordered_map>
 #include "Source/input_bits.hpp"
 #include "../engine/gangwarfare/mission_hud.hpp"
-#include "../engine/gangwarfare/recruitment.hpp"
 #include <sstream>
 #include "../engine/gangwarfare/missions.hpp"
 
@@ -1928,43 +1927,28 @@ bool net::Client::GangPhoneKeys(
         if (!repeated)
         {
             if (key == kUp || key == kDown)
-{
-    const int kChoices = mGangPhoneContracts ? 2 : 4;
-
-    mGangPhoneCursor =
-        (mGangPhoneCursor +
-         (key == kUp ? kChoices - 1 : 1))
-        % kChoices;
-}
+            {
+                const int choices = mGangPhoneContracts ? 2 : 3;
+                mGangPhoneCursor = (mGangPhoneCursor + (key == kUp ? choices - 1 : 1)) % choices;
+            }
             else if (key == kEscape)
             {
                 mGangPhoneOpen = false;
             }
             else
-{
-if (mGangPhoneContracts)
-{
-    if (mGangPhoneCursor == 0)
-    {
-        SendCommand("/mission");
-    }
-}
-else if (mGangPhoneCursor == 0)
-{
-    SendCommand("/phone recruit");
-}
-else if (mGangPhoneCursor == 1)
-{
-    SendCommand("/phone patrol");
-}
-else if (mGangPhoneCursor == 2)
-{
-    SendCommand("/phone van");
-}
-
-    mGangPhoneSuppressEnterExit = true;
-    mGangPhoneOpen = false;
-}
+            {
+                // Both menus end with Cancel, which closes without sending a command.
+                if (mGangPhoneCursor == 0)
+                {
+                    SendCommand(mGangPhoneContracts ? "/mission" : "/phone patrol");
+                }
+                else if (!mGangPhoneContracts && mGangPhoneCursor == 1)
+                {
+                    SendCommand("/phone van");
+                }
+                mGangPhoneSuppressEnterExit = true;
+                mGangPhoneOpen = false;
+            }
         }
 
         mGangPhoneKeyFrame = mFrame;
@@ -2472,8 +2456,6 @@ if (!choosingFaction && GangPhoneMenuActive())
     {
         const std::vector<engine::FactionMenuRow> services =
         {
-            {"Hire SMG henchmen", 0, -1,
-             "$" + std::to_string(engine::gangwarfare::kGangPhoneRecruitCost) + " EACH"},
             {"Dispatch patrol", 0, -1,
              "$" + std::to_string(engine::kGangPhonePatrolCost)},
             {transport, 0, -1,
