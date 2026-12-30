@@ -99,7 +99,11 @@ void net::engine::StartNetworkGame(const NetworkGame& game)
     gPortFullQueueRanked = true;
     gPortScoreBonusHook = net::engine::ScoreBonus;
     gPortKillCamTicks = KillCamTicks;
-    gPortSpawnKit = gNetGame.kit ? SpawnKit : NULL;
+    gPortSpawnKit = gNetGame.kit ? SpawnKit : nullptr;
+    if (!gNetGame.kit && gNetGame.gangWarfare)
+    {
+        gPortSpawnKit = GangPistolKit;
+    }
     PortSetNetworkCameraZoom(gNetGame.zoom);
     gPortDeathViewPed = DeathCamera;
     gPortCorpseKept = CorpseKept;

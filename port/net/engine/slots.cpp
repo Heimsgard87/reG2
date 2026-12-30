@@ -195,8 +195,22 @@ void net::engine::EndDeath(Player* p)
     p->mDeathCountdown = 0;
 }
 
+void net::engine::GangPistolKit(Player* p)
+{
+    // The script can create a player before the server places that slot.
+    // Never stack the starting ammo on an existing pistol.
+    Weapon* pistol = p->mWeapons[weapon_type::pistol];
+    if (pistol && !pistol->HasAmmo())
+    {
+        p->AddWeaponWithAmmo(weapon_type::pistol, 20);
+    }
+}
+
 void net::engine::PutInGame(int slot, bool freshScore)
 {
+    // First faction deployment and reconnects reuse the current inventory,
+    // including an empty pistol. Preserve the usual --kit behaviour.
+    const bool applyKit = gPortSpawnKit && (freshScore || gPortSpawnKit != GangPistolKit);
     Player* p = GetPlayer(slot);
 gmp_map_zone* zone;
 
@@ -244,7 +258,7 @@ else
             ped->ResetForPlayerRespawn();
         }
         EndDeath(p);
-        if (gPortSpawnKit)
+        if (applyKit)
         {
             gPortSpawnKit(p);
         }
@@ -302,7 +316,7 @@ else
     p->mAuxGameCamera.UpdateFollowPedCamera(ped);
     p->mAuxGameCamera.CommitPendingTarget();
     p->mAuxCamActive = false;
-    if (gPortSpawnKit)
+    if (applyKit)
     {
         gPortSpawnKit(p);
     }
