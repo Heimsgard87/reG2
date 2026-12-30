@@ -12,6 +12,7 @@
 #include "Source/TextureCache.hpp"
 #include "Source/gbh_graphics.hpp"
 #include <cmath>
+#include <cstring>
 #include <cctype>
 #include <cstdio>
 
@@ -97,18 +98,21 @@ bool IsShopDisplay(const Object* object)
 }
 
 // Keep each display's original shading and transparent pixels.
-static u32 ShopShade(u32 pixel, int variant)
+static u32 ShopShade(u32 pixel, int tintIndex)
 {
     const unsigned r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
     const unsigned light = (3 * r + 5 * g + 2 * b + 5) / 10;
     // A gentle lift in the midtones, with room left for highlights.
     const unsigned value = light + light * (255 - light) / 512;
-    static constexpr unsigned tint[3][3] = {
+    static constexpr unsigned tint[][3] = {
         {89, 219, 128}, // green
         {229, 182, 74}, // amber
-        {222, 89, 75}   // red
+        {222, 89, 75},  // red
+        {99, 229, 133}, // Loonies green
+        {99, 165, 246}, // Yakuza blue
+        {204, 213, 222} // Zaibatsu steel
     };
-    const auto channel = [=](int i) { return (value * tint[variant][i] + 127) / 255; };
+    const auto channel = [=](int i) { return (value * tint[tintIndex][i] + 127) / 255; };
     return (pixel & 0xff000000u) | (channel(0) << 16) | (channel(1) << 8) | channel(2);
 }
 
@@ -124,7 +128,19 @@ STexture* ShopDisplayTexture(const Object* object)
     {
         return nullptr;
     }
-    // Each paid weapon has one tint. The same three tints identify guard types.
+    // The weapon selects the artwork. Only the guard coins use it for colour.
+    int gang = -1;
+    if (!item->recruitGang)
+    {
+        if (std::strcmp(item->faction, "loonies") == 0)
+            gang = 0;
+        else if (std::strcmp(item->faction, "yakuza") == 0)
+            gang = 1;
+        else if (std::strcmp(item->faction, "zaibatsu") == 0)
+            gang = 2;
+        else
+            return nullptr;
+    }
     int variant;
     switch (item->weapon)
     {
@@ -149,7 +165,7 @@ STexture* ShopDisplayTexture(const Object* object)
     {
         return nullptr;
     }
-    auto& set = item->recruitGang ? cache.mRecruitmentCoins : cache.mShopWeapons;
+    auto& set = item->recruitGang ? cache.mRecruitmentCoins : cache.mShopWeapons[gang];
     if (!set.mpTextures)
     {
         set.Alloc(frames, 3, sprite_types_enum::code_obj1_4, palette_types_enum::sprites_2);
@@ -171,12 +187,13 @@ STexture* ShopDisplayTexture(const Object* object)
     const auto* src = reinterpret_cast<const u32*>(gGtx_0x106C->GetPalData(gGtx_0x106C->get_phys_pal(pal)));
     // The renderer reads one column of a 64-column palette. Index zero stays transparent.
     DWORD* colours = new DWORD[256 * 64]();
+    const int tintIndex = item->recruitGang ? variant : 3 + gang;
     for (int i = 1; i < 256; ++i)
     {
-        colours[i * 64] = ShopShade(src[i * 64], variant);
+        colours[i * 64] = ShopShade(src[i * 64], tintIndex);
     }
     // Never grow the game palette range after the frontend has claimed its IDs.
-    const int palette = cache.mShopPaletteBase + (item->recruitGang ? cache.kShopSetSize : 0) + slot;
+    const int palette = cache.mShopPaletteBase + (gang + 1) * cache.kShopSetSize + slot;
     pgbh_RegisterPalette(palette, colours);
     delete[] colours;
     texture = pgbh_RegisterTexture(data->mWidth, data->mHeight, data->mpData, palette, 1);

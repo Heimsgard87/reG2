@@ -92,17 +92,19 @@ struct TextureCache
 #if defined(GTA2_PORT)
 #if defined(GTA2_NET_PLAY)
     RemapTextureSet mRecruitmentCoins;
-    RemapTextureSet mShopWeapons;
+    static constexpr int kShopGangCount = 3;
+    RemapTextureSet mShopWeapons[kShopGangCount];
     // The pause menu places its font palettes immediately after mPalCount.
-    // Reserve both sets before it loads, even when no shop has been drawn yet.
-    static constexpr int kShopSetSize = 8 * 3; // frames per model x tints
+    // Reserve all sets before it loads, even when no shop has been drawn yet.
+    static constexpr int kShopSetSize = 8 * 3; // frames x weapons or guard types
+    static constexpr int kShopPalettes = (1 + kShopGangCount) * kShopSetSize;
     int mShopPaletteBase = -1;
     void ReserveShopPalettes()
     {
-        if (mShopPaletteBase < 0 && mPalCount + 2 * kShopSetSize <= 16384)
+        if (mShopPaletteBase < 0 && mPalCount + kShopPalettes <= 16384)
         {
             mShopPaletteBase = mPalCount;
-            mPalCount += 2 * kShopSetSize;
+            mPalCount += kShopPalettes;
         }
     }
 #endif
