@@ -1,7 +1,6 @@
 // Faction follower recruitment and roster management.
 #include "recruitment.hpp"
 #include "downtown_shops.hpp"
-#include "phones.hpp"
 #include "generators.hpp"
 #include "../internal.hpp"
 #include "port/src/net_hooks.hpp"
@@ -21,22 +20,21 @@
 
 namespace
 {
-using net::engine::gangwarfare::kGangPhoneRecruitCost;
 constexpr int kGangStreetLimit = 3;
-constexpr int kGangPhoneLimit = 4;
-constexpr int kGangFollowerLimit = kGangStreetLimit + kGangPhoneLimit;
+constexpr int kGangCoinLimit = 4;
+constexpr int kGangFollowerLimit = kGangStreetLimit + kGangCoinLimit;
 
-struct GangPhoneRoster
+struct GangCoinRoster
 {
     int leaderId = 0;
-    int followerIds[kGangPhoneLimit] = {};
+    int followerIds[kGangCoinLimit] = {};
 };
 
-GangPhoneRoster gGangPhoneRosters[MAX_PLAYERS] = {};
+GangCoinRoster gGangCoinRosters[MAX_PLAYERS] = {};
 
-int CountGangPhoneFollowers(int slot, Ped* leader)
+int CountGangCoinFollowers(int slot, Ped* leader)
 {
-    GangPhoneRoster& roster = gGangPhoneRosters[slot];
+    GangCoinRoster& roster = gGangCoinRosters[slot];
 
     if (roster.leaderId != leader->get_id())
     {
@@ -83,9 +81,9 @@ int CountGangPhoneFollowers(int slot, Ped* leader)
     return count;
 }
 
-void RecordGangPhoneFollower(int slot, Ped* recruit)
+void RecordGangCoinFollower(int slot, Ped* recruit)
 {
-    for (int& id : gGangPhoneRosters[slot].followerIds)
+    for (int& id : gGangCoinRosters[slot].followerIds)
     {
         if (!id)
         {
@@ -94,6 +92,24 @@ void RecordGangPhoneFollower(int slot, Ped* recruit)
         }
     }
 }
+// Match SpawnPedGroupFollowers(0), but handle a full native group pool
+// before spawning a paid ped or starting the street recruitment search.
+bool EnsureRecruitmentGroup(Ped* leader)
+{
+    if (leader->mPedGroup)
+    {
+        return leader->mPedGroup->mPedLeader == leader;
+    }
+    PedGroup* group = PedGroup::New();
+    if (!group)
+    {
+        return false;
+    }
+    group->add_ped_leader(leader);
+    group->SetCounts(0);
+    return true;
+}
+
 bool GangRecruitSpawnClear(Fix16 x, Fix16 y, Fix16 z)
 {
     if (!gMap_0x370 || !gSpriteGrid_1)
@@ -133,19 +149,20 @@ bool GangRecruitSpawnClear(Fix16 x, Fix16 y, Fix16 z)
 
 void net::engine::gangwarfare::ResetGangRecruitmentRosters()
 {
-    for (GangPhoneRoster& roster : gGangPhoneRosters)
+    for (GangCoinRoster& roster : gGangCoinRosters)
     {
         roster = {};
     }
 }
 
-namespace net::engine
+std::string net::engine::gangwarfare::RecruitFromCoin(int slot, const downtown::Offer& item)
 {
-// Both services share the paid roster, safe spawn checks and per-follower charge.
-static std::string HireFollowers(int slot, const char* gangName, const char* displayName,
-                                 int spawnX, int spawnY, int spawnZ, int weapon, int price,
-                                 int quantity, const gangwarfare::downtown::Offer* coin, bool* purchased)
-{
+    if (!item.recruitGang || !GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
+    {
+        return {};
+    }
+    const char* gangName = item.recruitGang;
+    const int price = item.price;
     Player* p = GetPlayer(slot);
     Ped* ped = p ? p->mPlayerPed : nullptr;
 
@@ -160,7 +177,7 @@ static std::string HireFollowers(int slot, const char* gangName, const char* dis
     }
     if (gangwarfare::GangGeneratorsRemaining(gangName) == 0)
     {
-        return coin ? "RECRUITMENT OFFLINE" : "Phone service offline. All generators destroyed!";
+        return "RECRUITMENT OFFLINE";
     }
 
     if (ped->mPedGroup && ped->mPedGroup->mPedLeader != ped)
@@ -168,13 +185,13 @@ static std::string HireFollowers(int slot, const char* gangName, const char* dis
         return "You must lead your own squad.";
     }
 
-    const int phoneCount = CountGangPhoneFollowers(slot, ped);
+    const int coinCount = CountGangCoinFollowers(slot, ped);
 
     const int totalCount = ped->mPedGroup ? ped->mPedGroup->mCount34 : 0;
 
-    if (phoneCount >= kGangPhoneLimit || totalCount >= kGangFollowerLimit)
+    if (coinCount >= kGangCoinLimit || totalCount >= kGangFollowerLimit)
     {
-        return coin ? "SQUAD FULL" : "You've got enough men already.";
+        return "SQUAD FULL";
     }
 
     if (p->GetScore() < price)
@@ -182,109 +199,49 @@ static std::string HireFollowers(int slot, const char* gangName, const char* dis
         return "Come back when you've got the cash.";
     }
 
-    int spawned = 0;
-
-    const auto* points = coin ? coin->points : nullptr;
-    const int positions = points ? coin->pointCount : 4;
+    const auto* points = item.points;
+    const int positions = points ? item.pointCount : 4;
     for (int position = 0; position < positions; ++position)
     {
-        if (spawned >= quantity || phoneCount + spawned >= kGangPhoneLimit || totalCount + spawned >= kGangFollowerLimit ||
-            p->GetScore() < price)
-        {
-            break;
-        }
-
-        // Surveyed points carry their own elevation. Other services use their existing tile.
-        const Fix16 x = points ? Fix16(points[position].x) : Fix16(spawnX) + Fix16((position & 1) ? 3 : 1) / Fix16(4);
-        const Fix16 y = points ? Fix16(points[position].y) : Fix16(spawnY) + Fix16((position & 2) ? 3 : 1) / Fix16(4);
-        const Fix16 z = points ? Fix16(points[position].z) : Fix16(spawnZ);
+        // Use the surveyed Loonies elevations or try each quarter of the spawn tile.
+        const Fix16 x = points ? Fix16(points[position].x) : Fix16(item.spawnX) + Fix16((position & 1) ? 3 : 1) / Fix16(4);
+        const Fix16 y = points ? Fix16(points[position].y) : Fix16(item.spawnY) + Fix16((position & 2) ? 3 : 1) / Fix16(4);
+        const Fix16 z = points ? Fix16(points[position].z) : Fix16(static_cast<int>(item.z));
 
         if (!GangRecruitSpawnClear(x, y, z))
         {
             continue;
         }
 
+        const bool newGroup = !ped->mPedGroup;
+        if (!EnsureRecruitmentGroup(ped))
+        {
+            return "NO SQUADS AVAILABLE";
+        }
+
         Ped* recruit = gPedManager->SpawnPedAt(x, y, z, (u8)ped->mRemap, Ang16(0));
 
         if (!recruit)
         {
+            if (newGroup)
+            {
+                ped->mPedGroup->ClearGroupData();
+            }
             break;
         }
 
-        if (!ped->mPedGroup)
-        {
-            ped->SpawnPedGroupFollowers(0);
-        }
-
         ped->mPedGroup->add_ped_to_end_of_list(recruit);
-        recruit->SetupFollower(ped, weapon);
-        RecordGangPhoneFollower(slot, recruit);
+        recruit->SetupFollower(ped, item.weapon);
+        RecordGangCoinFollower(slot, recruit);
 
         // Charge only after successful recruitment.
         p->mScores.SetMoney(p->GetScore() - price);
 
-        ++spawned;
-
-        if (coin)
-        {
-            printf("gang coin: %.4s slot %d hired follower %d weapon %d cost %d balance %d\n",
-                   gangName, slot, (int)recruit->get_id(), weapon, price, p->GetScore());
-        }
-        else
-        {
-            printf("gang phone: %s slot %d recruited SMG follower %d\n", displayName, slot, (int)recruit->get_id());
-        }
+        printf("gang coin: %.4s slot %d hired follower %d weapon %d cost %d balance %d\n",
+               gangName, slot, (int)recruit->get_id(), item.weapon, price, p->GetScore());
+        return std::string(item.name) + " HIRED";
     }
-
-    if (!spawned)
-    {
-        return coin ? "SPAWN BLOCKED" : "Reinforcements unavailable. Try again shortly.";
-    }
-
-    if (purchased)
-    {
-        *purchased = true;
-    }
-    if (coin)
-    {
-        return std::string(displayName) + " HIRED";
-    }
-    return std::string(displayName) + " reinforcement dispatched. Paid $" + std::to_string(spawned * price);
-}
-} // namespace net::engine
-
-std::string net::engine::gangwarfare::RecruitFromCoin(int slot, const downtown::Offer& item)
-{
-    if (!item.recruitGang || !GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
-    {
-        return {};
-    }
-    return HireFollowers(slot, item.recruitGang, item.name, item.spawnX, item.spawnY, static_cast<int>(item.z),
-                         item.weapon, item.price, 1, &item, nullptr);
-}
-
-std::string net::engine::RecruitPlayerGangFromPhone(
-    int slot, int phoneId, bool* purchased)
-{
-    if (purchased)
-    {
-        *purchased = false;
-    }
-
-    if (!GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
-    {
-        return {};
-    }
-
-    const gangwarfare::GangRecruitmentPhone* station = gangwarfare::FindGangPhone(phoneId);
-
-    if (!station || station->spawnZ < 0)
-    {
-        return {};
-    }
-
-    return HireFollowers(slot, station->gangName, station->displayName, station->spawnX, station->spawnY,
-                         station->spawnZ, weapon_type::smg, kGangPhoneRecruitCost, 2, nullptr, purchased);
+    return "SPAWN BLOCKED";
 }
 
 bool net::engine::RecruitPlayerGang(int slot)
@@ -295,9 +252,9 @@ bool net::engine::RecruitPlayerGang(int slot)
     }
 
     Player* p = GetPlayer(slot);
-    Ped* ped = p->mPlayerPed;
+    Ped* ped = p ? p->mPlayerPed : nullptr;
 
-    if (ped->isDead() || p->mWastedOrBusted || InCarTransition(ped))
+    if (!ped || ped->isDead() || p->mWastedOrBusted || InCarTransition(ped))
     {
         return false;
     }
@@ -314,14 +271,20 @@ bool net::engine::RecruitPlayerGang(int slot)
         return false;
     }
 
-    if (ped->mPedGroup && ped->mPedGroup->mPedLeader != ped)
+    const bool newGroup = !ped->mPedGroup;
+    if (!EnsureRecruitmentGroup(ped))
     {
         return false;
     }
 
-    const int phoneCount = CountGangPhoneFollowers(slot, ped);
+    const int coinCount = CountGangCoinFollowers(slot, ped);
 
-    ped->RecruitNearbyPedsWithWeapon(kGangStreetLimit + phoneCount, Fix16(4), weapon_type::pistol);
+    ped->RecruitNearbyPedsWithWeapon(kGangStreetLimit + coinCount, Fix16(4), weapon_type::pistol);
+    if (newGroup && ped->mPedGroup && !ped->mPedGroup->mCount34)
+    {
+        // An empty search must not occupy one of the shared group slots.
+        ped->mPedGroup->ClearGroupData();
+    }
 
     return true;
 }

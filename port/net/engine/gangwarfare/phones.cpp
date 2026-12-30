@@ -17,10 +17,12 @@
 
 namespace
 {
-using net::engine::gangwarfare::GangRecruitmentPhone;
-GangRecruitmentPhone gGangPhones[] = {{"zaib", "Zaibatsu", 221, 71, 3, 220, 70, 3, 0, -1},
-                                      {"yaku", "Yakuza", 50, 176, 2, 51, 176, 2, 180, -1},
-                                      {"loon", "Loonies", 62, 20, 2, 63, 20, 2, 0, -1}};
+using net::engine::gangwarfare::GangServicePhone;
+GangServicePhone gGangPhones[] = {
+    {"zaib", "Zaibatsu", 221, 71, 3, 0, -1},
+    {"yaku", "Yakuza", 50, 176, 2, 180, -1},
+    {"loon", "Loonies", 62, 20, 2, 0, -1},
+};
 
 int gGangPhoneGeneration = -1;
 struct GangPhoneTouch
@@ -34,14 +36,14 @@ GangPhoneTouch gGangPhonePrevious[MAX_PLAYERS] = {};
 
 } // namespace
 
-const net::engine::gangwarfare::GangRecruitmentPhone* net::engine::gangwarfare::FindGangPhone(int phoneId)
+const net::engine::gangwarfare::GangServicePhone* net::engine::gangwarfare::FindGangPhone(int phoneId)
 {
     if (phoneId < 0 || gGangPhoneGeneration != net::engine::GameGeneration())
     {
         return nullptr;
     }
 
-    for (const GangRecruitmentPhone& station : gGangPhones)
+    for (const GangServicePhone& station : gGangPhones)
     {
         if (station.objectId == phoneId)
         {
@@ -54,12 +56,12 @@ const net::engine::gangwarfare::GangRecruitmentPhone* net::engine::gangwarfare::
 
 void net::engine::gangwarfare::ConfigureGangPhones(const char* gangName)
 {
-    // Initialize recruitment phones for this map.
+    // Initialize service phones for this map.
     if (gGangPhoneGeneration != GameGeneration())
     {
         gGangPhoneGeneration = GameGeneration();
 
-        for (GangRecruitmentPhone& station : gGangPhones)
+        for (GangServicePhone& station : gGangPhones)
         {
             station.objectId = -1;
         }
@@ -74,7 +76,7 @@ void net::engine::gangwarfare::ConfigureGangPhones(const char* gangName)
 
     if (GangWarfareEnabled() && gMap_0x370 && gObject_5C)
     {
-        for (GangRecruitmentPhone& station : gGangPhones)
+        for (GangServicePhone& station : gGangPhones)
         {
             if (memcmp(gangName, station.gangName, 4) != 0 || station.objectId >= 0)
             {
@@ -157,11 +159,11 @@ std::string net::engine::UseGangPhone(
         return "You must be alive and on foot.";
     }
 
-    const GangRecruitmentPhone* station = nullptr;
+    const GangServicePhone* station = nullptr;
 
-    for (const GangRecruitmentPhone& phone : gGangPhones)
+    for (const GangServicePhone& phone : gGangPhones)
     {
-        if (phone.objectId < 0 || phone.spawnZ < 0)
+        if (phone.objectId < 0)
         {
             continue;
         }
@@ -197,11 +199,6 @@ std::string net::engine::UseGangPhone(
     if (available)
     {
         *available = true;
-    }
-    if (action == GangPhoneAction::Recruit)
-    {
-        return RecruitPlayerGangFromPhone(
-            slot, station->objectId, purchased);
     }
     if (action == GangPhoneAction::DispatchVan || action == GangPhoneAction::DispatchPatrolCar)
     {
@@ -246,9 +243,9 @@ std::string net::engine::UseGangPhone(
         return result + ". Paid $" + std::to_string(cost);
     }
 
-    return std::string(station->displayName) + " services: /phone recruit ($" + std::to_string(gangwarfare::kGangPhoneRecruitCost) +
-        " each, up to 2).";
+    return std::string(station->displayName) + " vehicle services.";
 }
+
 bool net::engine::GangPhoneNavigationTarget(int slot, int& x, int& y, int& z)
 {
     if (!GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
@@ -264,7 +261,7 @@ bool net::engine::GangPhoneNavigationTarget(int slot, int& x, int& y, int& z)
         return false;
     }
 
-    for (const GangRecruitmentPhone& station : gGangPhones)
+    for (const GangServicePhone& station : gGangPhones)
     {
         if (memcmp(ped->mpGang->mName, station.gangName, 4) == 0)
         {

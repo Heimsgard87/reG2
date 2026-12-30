@@ -96,9 +96,8 @@ void net::engine::ShowGangMissionBrief(const std::string& id)
      id == "gwintl" || id == "gwintn" ||
      id == "gwcmpz" || id == "gwcmpy" ||
      id == "gwcmpl" || id == "gwcmpn" ||
-     id == "gwrecz" || id == "gwrecy" ||
-     id == "gwrecl" || id == "gwpatz" ||
-     id == "gwpaty" || id == "gwpatl" ||
+     id == "gwpatz" || id == "gwpaty" ||
+     id == "gwpatl" ||
      id == "gwvanz" || id == "gwvany" ||
      id == "gwvanl"))
 {

@@ -2293,11 +2293,6 @@ else if (strcmp(id, "gwcmpn") == 0)
     mFaceIdx = 8;
     text = L"Contract complete. Payment transferred.";
 }
-else if (strcmp(id, "gwrecz") == 0)
-{
-    mFaceIdx = 3;
-    text = L"Our people are on their way. Put them to good use.";
-}
 else if (strcmp(id, "gwpatz") == 0)
 {
     mFaceIdx = 3;
@@ -2308,11 +2303,6 @@ else if (strcmp(id, "gwvanz") == 0)
     mFaceIdx = 3;
     text = L"Reinforcements dispatched. Make the investment count.";
 }
-else if (strcmp(id, "gwrecy") == 0)
-{
-    mFaceIdx = 2;
-    text = L"Our brothers will stand beside you. Do not disappoint them.";
-}
 else if (strcmp(id, "gwpaty") == 0)
 {
     mFaceIdx = 2;
@@ -2322,11 +2312,6 @@ else if (strcmp(id, "gwvany") == 0)
 {
     mFaceIdx = 2;
     text = L"Reinforcements are on their way. Bring honour to our family.";
-}
-else if (strcmp(id, "gwrecl") == 0)
-{
-    mFaceIdx = 1;
-    text = L"Fresh out of the padded room! They're all yours!";
 }
 else if (strcmp(id, "gwpatl") == 0)
 {

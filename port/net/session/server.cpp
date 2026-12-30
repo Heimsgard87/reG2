@@ -1495,130 +1495,80 @@ if (accepted && s.used && s.peer != kArenaPeer)
 
     return;
 }
-    // Dispatch an independent gang patrol vehicle.
-    if (mConfig.game.gangWarfare && text == "/gangcar")
+    // Test controls bypass the service phone. Only enable on a private test server.
+    if (mConfig.game.gangWarfare &&
+        (text == "/gangcar" || text == "/gangcars" || text == "/gangcar drill" ||
+         text == "/gangcarpark" || text == "/gangcarresume"))
     {
-        if (!engine::MapChangePending())
+        const char* enabled = getenv("REG2_GW_DEV_COMMANDS");
+        if (!enabled || strcmp(enabled, "1") != 0)
+        {
+            Notice(slot, "Fleet test commands are disabled.");
+            return;
+        }
+        if (engine::MapChangePending())
+        {
+            return;
+        }
+        if (text == "/gangcar")
         {
             Notice(slot, engine::SpawnGangTestCar(slot));
+            return;
         }
-
+        engine::GangCarAction action = engine::GangCarAction::Locate;
+        if (text == "/gangcar drill")
+            action = engine::GangCarAction::Drill;
+        else if (text == "/gangcarpark")
+            action = engine::GangCarAction::Park;
+        else if (text == "/gangcarresume")
+            action = engine::GangCarAction::Resume;
+        Notice(slot, engine::GangTestCarStatus(slot, action));
         return;
     }
 
-    // Experimental vehicle tracking and patrol controls.
     if (mConfig.game.gangWarfare &&
-        (text == "/gangcars" ||
-         text == "/gangcar drill" ||
-         text == "/gangcarpark" ||
-         text == "/gangcarresume"))
+        (text == "/phone" || text == "/phone van" || text == "/phone patrol"))
     {
-        if (!engine::MapChangePending())
+        if (engine::MapChangePending() || engine::CurrentRound().phase != kPhasePlaying)
         {
-            engine::GangCarAction action =
-                engine::GangCarAction::Locate;
-
-            if (text == "/gangcar drill")
-            {
-                action = engine::GangCarAction::Drill;
-            }
-            else if (text == "/gangcarpark")
-            {
-                action = engine::GangCarAction::Park;
-            }
-            else if (text == "/gangcarresume")
-            {
-                action = engine::GangCarAction::Resume;
-            }
-
-            Notice(slot,
-                engine::GangTestCarStatus(slot, action));
+            return;
         }
-
-        return;
-    }
-    
-    if (mConfig.game.gangWarfare &&
-        (text == "/phone" ||
-         text == "/phone recruit" ||
-         text == "/phone van" ||
-         text == "/phone patrol"))
-{
-    if (!engine::MapChangePending() &&
-        engine::CurrentRound().phase == kPhasePlaying)
-    {
-        engine::GangPhoneAction action =
-            engine::GangPhoneAction::Show;
-
-        if (text == "/phone recruit")
-        {
-            action = engine::GangPhoneAction::Recruit;
-        }
-        else if (text == "/phone van")
-        {
+        engine::GangPhoneAction action = engine::GangPhoneAction::Show;
+        if (text == "/phone van")
             action = engine::GangPhoneAction::DispatchVan;
-        }
         else if (text == "/phone patrol")
-{
-    action =
-        engine::GangPhoneAction::DispatchPatrolCar;
-}
+            action = engine::GangPhoneAction::DispatchPatrolCar;
 
         bool available = false;
-bool purchased = false;
+        bool purchased = false;
+        const std::string message = engine::UseGangPhone(slot, action, &available, &purchased);
+        if (action == engine::GangPhoneAction::Show && available)
+            SendGangPhoneMenu(slot, true);
+        else if (!message.empty())
+            Notice(slot, message);
 
-const std::string message =
-    engine::UseGangPhone(
-        slot, action, &available, &purchased);
+        const Slot& phoneSlot = mSlots[slot];
+        if (purchased && phoneSlot.used && phoneSlot.peer != kArenaPeer)
+        {
+            const char* suffix = nullptr;
+            if (phoneSlot.gangAffiliation == "zaibatsu")
+                suffix = "z";
+            else if (phoneSlot.gangAffiliation == "yakuza")
+                suffix = "y";
+            else if (phoneSlot.gangAffiliation == "loonies")
+                suffix = "l";
 
-if (text == "/phone" && available)
-{
-    SendGangPhoneMenu(slot, true);
-}
-else if (!message.empty())
-{
-    Notice(slot, message);
-}
-
-Slot& phoneSlot = mSlots[slot];
-
-if (purchased && phoneSlot.used &&
-    phoneSlot.peer != kArenaPeer)
-{
-    std::string brief;
-
-    if (action == engine::GangPhoneAction::Recruit)
-        brief = "gwrec";
-    else if (action == engine::GangPhoneAction::DispatchPatrolCar)
-        brief = "gwpat";
-    else if (action == engine::GangPhoneAction::DispatchVan)
-        brief = "gwvan";
-
-    const char* suffix = nullptr;
-
-    if (phoneSlot.gangAffiliation == "zaibatsu")
-        suffix = "z";
-    else if (phoneSlot.gangAffiliation == "yakuza")
-        suffix = "y";
-    else if (phoneSlot.gangAffiliation == "loonies")
-        suffix = "l";
-
-    if (!brief.empty() && suffix)
-    {
-        brief += suffix;
-
-        BitWriter w;
-        WriteText(w, kMsgGangMissionBrief, brief.c_str());
-
-        mTransport->Send(
-            phoneSlot.peer, kChannelReliable,
-            w.Data().data(), w.ByteCount(), true);
+            if (suffix)
+            {
+                std::string brief = action == engine::GangPhoneAction::DispatchPatrolCar ? "gwpat" : "gwvan";
+                brief += suffix;
+                BitWriter w;
+                WriteText(w, kMsgGangMissionBrief, brief.c_str());
+                mTransport->Send(phoneSlot.peer, kChannelReliable, w.Data().data(), w.ByteCount(), true);
+            }
+        }
+        return;
     }
-}
-    }
-
-    return;
-}
     if (mConfig.game.gangWarfare && text == "/recruit")
     {
         TryGangRecruitment(slot, true);
@@ -2242,7 +2192,7 @@ void net::Server::RunGangRecruitment()
                 s.used;
 
         const std::string purchase = engine::gangwarfare::VisitShop(
-            (int)i, servicesAllowed && !s.bot && s.gangDeployed, s.gangAffiliation);
+            (int)i, servicesAllowed && s.peer != kArenaPeer && !s.bot && s.gangDeployed, s.gangAffiliation);
         if (!purchase.empty())
         {
             Notice((int)i, purchase);

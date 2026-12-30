@@ -81,7 +81,6 @@ int ConsumeGangPhoneTouch(int slot);
 enum class GangPhoneAction
 {
     Show,
-    Recruit,
     DispatchVan,
     DispatchPatrolCar
 };
@@ -98,8 +97,6 @@ std::string UseGangPhone(
 int GangPowerForSlot(int slot);
 int PlayerGangPower(const EntityState& e);
 
-std::string RecruitPlayerGangFromPhone(
-    int slot, int phoneId, bool* purchased = nullptr);
 // Once per network frame, before drawing (NetPlay::SendToAll): a server's after the tick, a client's before it
 typedef void (*FrameHook)(void* user);
 void SetFrameHook(FrameHook hook, void* user);
