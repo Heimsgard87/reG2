@@ -8,6 +8,9 @@
 #include "Source/Weapon.hpp"
 #include "Source/WeaponManager.hpp"
 #include "Source/sprite.hpp"
+#include "Source/gtx_0x106C.hpp"
+#include "Source/TextureCache.hpp"
+#include "Source/gbh_graphics.hpp"
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -56,31 +59,132 @@ ShopState shop;
 
 // The existing pickup snapshot carries the zero-ammo tag to clients.
 // Ordinary weapon drops beside a display retain their own ammo.
-bool IsShopDisplay(int model, int ammo, int x, int y, int z)
+static const downtown::Offer* FindDisplay(int model, int ammo, int x, int y, int z)
 {
     if (ammo != 0 || !GangWarfareEnabled())
     {
-        return false;
+        return nullptr;
     }
     for (const auto& item : offers)
     {
         if (model == item.model() && std::abs(x - Fixed(item.x)) <= 16 &&
             std::abs(y - Fixed(item.y)) <= 16 && std::abs(z - Fixed(item.z)) <= 16)
         {
-            return true;
+            return &item;
         }
     }
-    return false;
+    return nullptr;
+}
+
+static const downtown::Offer* FindDisplay(const Object* object)
+{
+    if (!object || !object->mSprite)
+    {
+        return nullptr;
+    }
+    const Sprite* sp = object->mSprite;
+    return FindDisplay(object->mModel, object->GetAmmo(), sp->mXy.x.mValue, sp->mXy.y.mValue, sp->mZpos.mValue);
+}
+
+bool IsShopDisplay(int model, int ammo, int x, int y, int z)
+{
+    return FindDisplay(model, ammo, x, y, z) != nullptr;
 }
 
 bool IsShopDisplay(const Object* object)
 {
-    if (!object || !object->mSprite)
+    return FindDisplay(object) != nullptr;
+}
+
+// Keep each display's original shading and transparent pixels.
+static u32 ShopShade(u32 pixel, int variant)
+{
+    const unsigned r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
+    const unsigned light = (3 * r + 5 * g + 2 * b + 5) / 10;
+    // A gentle lift in the midtones, with room left for highlights.
+    const unsigned value = light + light * (255 - light) / 512;
+    static constexpr unsigned tint[3][3] = {
+        {89, 219, 128}, // green
+        {229, 182, 74}, // amber
+        {222, 89, 75}   // red
+    };
+    const auto channel = [=](int i) { return (value * tint[variant][i] + 127) / 255; };
+    return (pixel & 0xff000000u) | (channel(0) << 16) | (channel(1) << 8) | channel(2);
+}
+
+STexture* ShopDisplayTexture(const Object* object)
+{
+    if (!GangWarfareEnabled() || !object || !object->mDefinition || !object->mSprite ||
+        object->mSprite->GetType() != sprite_types_enum::code_obj1_4)
     {
-        return false;
+        return nullptr;
     }
-    const Sprite* sp = object->mSprite;
-    return IsShopDisplay(object->mModel, object->GetAmmo(), sp->mXy.x.mValue, sp->mXy.y.mValue, sp->mZpos.mValue);
+    const auto* item = FindDisplay(object);
+    if (!item)
+    {
+        return nullptr;
+    }
+    // Each paid weapon has one tint. The same three tints identify guard types.
+    int variant;
+    switch (item->weapon)
+    {
+        case weapon_type::shotgun:     variant = 0; break;
+        case weapon_type::smg:
+        case weapon_type::silence_smg: variant = 1; break;
+        case weapon_type::molotov:
+        case weapon_type::grenade:     variant = 2; break;
+        default: return nullptr;
+    }
+
+    const int index = object->mSprite->mTypeSpriteIdx;
+    const int frame = index - object->mDefinition->mBaseSpriteIdx;
+    const int frames = object->mDefinition->mNumFrames;
+    if (frame < 0 || frame >= frames)
+    {
+        return nullptr;
+    }
+    // Style-owned like the port's custom arrows. Build each frame once.
+    auto& cache = *gTextureCache_15D8;
+    if (cache.mShopPaletteBase < 0 || frames * 3 > cache.kShopSetSize)
+    {
+        return nullptr;
+    }
+    auto& set = item->recruitGang ? cache.mRecruitmentCoins : cache.mShopWeapons;
+    if (!set.mpTextures)
+    {
+        set.Alloc(frames, 3, sprite_types_enum::code_obj1_4, palette_types_enum::sprites_2);
+    }
+    const int slot = frame * 3 + variant;
+    if (!set.mpTextures || slot >= set.mTextureCount)
+    {
+        return nullptr;
+    }
+    STexture*& texture = set.mpTextures[slot];
+    if (texture)
+    {
+        return texture;
+    }
+
+    const auto sprite = gGtx_0x106C->GetSpriteTrueIndex(sprite_types_enum::code_obj1_4, index);
+    const auto* data = gGtx_0x106C->get_sprite_index(sprite);
+    const auto pal = gGtx_0x106C->GetTruePalette(palette_types_enum::sprites_2, sprite);
+    const auto* src = reinterpret_cast<const u32*>(gGtx_0x106C->GetPalData(gGtx_0x106C->get_phys_pal(pal)));
+    // The renderer reads one column of a 64-column palette. Index zero stays transparent.
+    DWORD* colours = new DWORD[256 * 64]();
+    for (int i = 1; i < 256; ++i)
+    {
+        colours[i * 64] = ShopShade(src[i * 64], variant);
+    }
+    // Never grow the game palette range after the frontend has claimed its IDs.
+    const int palette = cache.mShopPaletteBase + (item->recruitGang ? cache.kShopSetSize : 0) + slot;
+    pgbh_RegisterPalette(palette, colours);
+    delete[] colours;
+    texture = pgbh_RegisterTexture(data->mWidth, data->mHeight, data->mpData, palette, 1);
+    if (!texture)
+    {
+        pgbh_FreePalette(palette);
+    }
+    return texture;
 }
 
 void MaintainShop(const std::string& map)

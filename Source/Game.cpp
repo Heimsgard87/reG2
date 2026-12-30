@@ -67,6 +67,9 @@
 #include "root_sound.hpp"
 #include "FpsCounter.hpp"
 #include "TextureCache.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#endif
 #include "sprite.hpp"
 #include "TextTable.hpp"
 #include "winmain.hpp"
@@ -180,6 +183,12 @@ void Game::LoadGameFiles()
     gObjectDefinitions->InitDefinitions();
 
     gTextureCache_15D8->LoadStyleTextures();
+#if defined(GTA2_NET_PLAY)
+    if (net::engine::GangWarfareEnabled())
+    {
+        gTextureCache_15D8->ReserveShopPalettes();
+    }
+#endif
 
     gGameSession.clear_secret_tokens_collected();
 

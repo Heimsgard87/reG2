@@ -144,7 +144,7 @@ namespace net::engine
 // Both services share the paid roster, safe spawn checks and per-follower charge.
 static std::string HireFollowers(int slot, const char* gangName, const char* displayName,
                                  int spawnX, int spawnY, int spawnZ, int weapon, int price,
-                                 int quantity, bool coin, bool* purchased)
+                                 int quantity, const gangwarfare::downtown::Offer* coin, bool* purchased)
 {
     Player* p = GetPlayer(slot);
     Ped* ped = p ? p->mPlayerPed : nullptr;
@@ -184,9 +184,9 @@ static std::string HireFollowers(int slot, const char* gangName, const char* dis
 
     int spawned = 0;
 
-    const Fix16 z = Fix16(spawnZ);
-
-    for (int position = 0; position < 4; ++position)
+    const auto* points = coin ? coin->points : nullptr;
+    const int positions = points ? coin->pointCount : 4;
+    for (int position = 0; position < positions; ++position)
     {
         if (spawned >= quantity || phoneCount + spawned >= kGangPhoneLimit || totalCount + spawned >= kGangFollowerLimit ||
             p->GetScore() < price)
@@ -194,9 +194,10 @@ static std::string HireFollowers(int slot, const char* gangName, const char* dis
             break;
         }
 
-        const Fix16 x = Fix16(spawnX) + Fix16((position & 1) ? 3 : 1) / Fix16(4);
-
-        const Fix16 y = Fix16(spawnY) + Fix16((position & 2) ? 3 : 1) / Fix16(4);
+        // Surveyed points carry their own elevation. Other services use their existing tile.
+        const Fix16 x = points ? Fix16(points[position].x) : Fix16(spawnX) + Fix16((position & 1) ? 3 : 1) / Fix16(4);
+        const Fix16 y = points ? Fix16(points[position].y) : Fix16(spawnY) + Fix16((position & 2) ? 3 : 1) / Fix16(4);
+        const Fix16 z = points ? Fix16(points[position].z) : Fix16(spawnZ);
 
         if (!GangRecruitSpawnClear(x, y, z))
         {
@@ -259,7 +260,7 @@ std::string net::engine::gangwarfare::RecruitFromCoin(int slot, const downtown::
         return {};
     }
     return HireFollowers(slot, item.recruitGang, item.name, item.spawnX, item.spawnY, static_cast<int>(item.z),
-                         item.weapon, item.price, 1, true, nullptr);
+                         item.weapon, item.price, 1, &item, nullptr);
 }
 
 std::string net::engine::RecruitPlayerGangFromPhone(
@@ -283,7 +284,7 @@ std::string net::engine::RecruitPlayerGangFromPhone(
     }
 
     return HireFollowers(slot, station->gangName, station->displayName, station->spawnX, station->spawnY,
-                         station->spawnZ, weapon_type::smg, kGangPhoneRecruitCost, 2, false, purchased);
+                         station->spawnZ, weapon_type::smg, kGangPhoneRecruitCost, 2, nullptr, purchased);
 }
 
 bool net::engine::RecruitPlayerGang(int slot)

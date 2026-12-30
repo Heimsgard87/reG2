@@ -90,6 +90,22 @@ struct TextureCache
     s16 mNextDigitIdx; // 0x15D4
     u16 mPalCount; // 0x15D6
 #if defined(GTA2_PORT)
+#if defined(GTA2_NET_PLAY)
+    RemapTextureSet mRecruitmentCoins;
+    RemapTextureSet mShopWeapons;
+    // The pause menu places its font palettes immediately after mPalCount.
+    // Reserve both sets before it loads, even when no shop has been drawn yet.
+    static constexpr int kShopSetSize = 8 * 3; // frames per model x tints
+    int mShopPaletteBase = -1;
+    void ReserveShopPalettes()
+    {
+        if (mShopPaletteBase < 0 && mPalCount + 2 * kShopSetSize <= 16384)
+        {
+            mShopPaletteBase = mPalCount;
+            mPalCount += 2 * kShopSetSize;
+        }
+    }
+#endif
     RemapTextureSet mPortArrows; // Port: user sprites 0 and 1 at hues of their own (kPortArrowPalette)
     RemapTextureSet mPortGlyphs; // Port: letters built at run time (port/src/glyphs.hpp)
 #endif

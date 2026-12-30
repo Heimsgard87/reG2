@@ -26,6 +26,9 @@
 #include "memory.hpp"
 #include "root_sound.hpp"
 #include "TextureCache.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/gangwarfare/shops.hpp"
+#endif
 #include "winmain.hpp" // for gLighting
 #include "block_face.hpp"
 #if defined(GTA2_PORT)
@@ -1168,6 +1171,15 @@ void Sprite::Draw()
         sprite_idx = gGtx_0x106C->GetSpriteTrueIndex(mSpriteTypeEnum, mTypeSpriteIdx);
         pSpriteIndex = gGtx_0x106C->get_sprite_index(sprite_idx);
         pTexture = gTextureCache_15D8->GetSpriteTexture(mSpriteTypeEnum, mTypeSpriteIdx, mPaletteType, mRemap);
+#if defined(GTA2_NET_PLAY)
+        if (mSpriteTypeEnum == sprite_types_enum::code_obj1_4)
+        {
+            if (STexture* display = net::engine::gangwarfare::ShopDisplayTexture(AsObject2C()))
+            {
+                pTexture = display;
+            }
+        }
+#endif
     }
 
     if (!mpVisualShape->mBboxUpToDate)
