@@ -114,13 +114,15 @@ void net::engine::ApplyPickups(const Snapshot& snap)
         }
         seen.insert(e.id);
         const bool display = gangwarfare::IsShopDisplay(e.f[kObjModel], e.f[kObjIdx], e.f[kObjX], e.f[kObjY], e.f[kObjZ]);
+        // Adjacent recruitment coins share a model and can be less than one block apart.
+        const int32_t matchRadius = display ? kSamePlace / 8 : kSamePlace;
         auto it = gObjects.find(e.id);
         Object* o = it != gObjects.end() ? it->second : NULL;
         if (o && EntityAge(e))
         {
             continue; // the state the client already has
         }
-        if (o && (o->mModel != e.f[kObjModel] || gangwarfare::IsShopDisplay(o) != display || !Near(o->mSprite, e.f[kObjX], e.f[kObjY], kSamePlace)))
+        if (o && (o->mModel != e.f[kObjModel] || gangwarfare::IsShopDisplay(o) != display || !Near(o->mSprite, e.f[kObjX], e.f[kObjY], matchRadius)))
         {
             static int sLogged;
             if (Debug().pickupLog && sLogged++ < 20)
@@ -141,7 +143,7 @@ void net::engine::ApplyPickups(const Snapshot& snap)
             for (Object* c : live)
             {
                 if (!mapped.count(c) && !remade.count(c) && c->mModel == e.f[kObjModel] &&
-                    gangwarfare::IsShopDisplay(c) == display && Near(c->mSprite, e.f[kObjX], e.f[kObjY], kSamePlace))
+                    gangwarfare::IsShopDisplay(c) == display && Near(c->mSprite, e.f[kObjX], e.f[kObjY], matchRadius))
                 {
                     o = c; // this game's own, the same one
                     break;

@@ -1,4 +1,5 @@
 #include "shops.hpp"
+#include "recruitment.hpp"
 #include "downtown_shops.hpp"
 #include "../internal.hpp"
 #include "Source/Object_5C.hpp"
@@ -17,7 +18,12 @@ namespace
 {
 using downtown::offers;
 constexpr int count = sizeof(offers) / sizeof(offers[0]);
-constexpr float buyRadius = 0.40f;
+// Keep the walkable strip beside the recruitment coins wider than at the armoury.
+constexpr float BuyRadiusSquared(const downtown::Offer& item)
+{
+    return item.recruitGang ? 0.32f * 0.32f : 0.40f * 0.40f;
+}
+
 constexpr float resetRadius = 0.75f;
 constexpr float hintRadius = 0.85f;
 
@@ -108,6 +114,11 @@ void MaintainShop(const std::string& map)
             continue;
         }
         display.retry = 30;
+        if (item.recruitGang && !ObjectModelUsable(item.model()))
+        {
+            printf("gang shop: missing recruitment model %d\n", item.model());
+            continue;
+        }
         obj = gObject_5C->NewPhysicsObj(item.model(), Raw(Fixed(item.x)), Raw(Fixed(item.y)), Raw(Fixed(item.z)), Ang16(0));
         if (obj)
         {
@@ -116,7 +127,7 @@ void MaintainShop(const std::string& map)
             display.id = obj->mId;
         }
         printf("gang shop: %s %s %s at (%.2f, %.2f, %.2f) $%d for %d\n",
-               item.faction, item.name, obj ? "created" : "failed", item.x, item.y, item.z, item.price, item.ammo);
+               item.faction, item.name, obj ? "created" : "failed", item.x, item.y, item.z, item.price, item.recruitGang ? 1 : item.ammo);
     }
 }
 
@@ -158,7 +169,7 @@ std::string VisitShop(int slot, bool eligible, const std::string& faction)
         {
             previous = d2;
         }
-        if (d2 <= best && (faction == item.faction || d2 <= buyRadius * buyRadius))
+        if (d2 <= best && (faction == item.faction || d2 <= BuyRadiusSquared(item)))
         {
             nearest = i;
             best = d2;
@@ -173,7 +184,7 @@ std::string VisitShop(int slot, bool eligible, const std::string& faction)
         return {};
     }
     const auto& item = offers[nearest];
-    if (best > buyRadius * buyRadius)
+    if (best > BuyRadiusSquared(item))
     {
         // Suppress price flicker at the midpoint. Never delay a real purchase.
         if (visit.hint == nearest || best + 0.08f > previous)
@@ -197,6 +208,10 @@ std::string VisitShop(int slot, bool eligible, const std::string& faction)
     if (player->GetScore() < item.price)
     {
         return "NEED $" + std::to_string(item.price);
+    }
+    if (item.recruitGang)
+    {
+        return RecruitFromCoin(slot, item);
     }
     Weapon* gun = player->mWeapons[item.weapon];
     if (!gun || gun->is_infinite_ammo() || gun->get_ammo_clips() + item.ammo > max_ammo_capacity[item.weapon] ||
