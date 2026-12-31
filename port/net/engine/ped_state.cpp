@@ -17,6 +17,9 @@
 #include "Source/Game.hpp"
 #include "Source/PublicTransport.hpp"
 #include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "Source/rng.hpp"
 #include <string.h>
 #include <algorithm>
 #include <map>
@@ -616,8 +619,20 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
                          e.f[kFirst + kObjective] != objectives_enum::pull_driver_out_32; // an on-foot one
     // Temporary client probe. Compare the snapshot with the replica, without
     // changing phase guards or writing animation data.
+    static const bool traceDrive = [] {
+        const char* value = getenv("REG2_GW_DRIVE_TRACE");
+        return value && strcmp(value, "1") == 0;
+    }();
+    const auto traceSync = [&](const char* reason, int index = -1) {
+        if (traceDrive && e.f[kPedCar] && e.f[kFirst + kOccupation] == ped_ocupation_enum::gang_driver_42 &&
+            e.f[kFirst + kObjective] == objectives_enum::kill_char_any_means_19)
+            printf("gw driver sync: cycle=%u car=%d result=%s ref=%d driving=%d goal=%d internal=%d remoteInternal=%d\n",
+                   (unsigned)gpRng->get_cur_rng(), (int)e.f[kPedCar] - 1, reason, index, (int)driving,
+                   (int)p->get_objective(), (int)p->mInternalObjective, (int)e.f[kFirst + kInternalObjective]);
+    };
     if (StartCarTransition(p, e))
     {
+        traceSync("transition");
         return true;
     }
     // On its way to a car here only, still walking up to it, while the server's ped is on foot with something else to do
@@ -668,6 +683,7 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
     if (!driving && !resumeOnFoot && !finishGangExit &&
         (p->mCar || InCarTransition(p) || e.f[kPedCar] || e.f[kPedState]))
     {
+        traceSync("seat");
         // During an active pickup the server still moves the replica, but
         // this transition guard normally skips its entire animation update.
         // Mirror only ordinary locomotion before either side reaches a door.
@@ -749,6 +765,7 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
         pedKept[i] = !ok;
         if (!ok && kPedRefBlocks[i])
         {
+            traceSync("ped-ref", i);
             return true;
         }
     }
@@ -760,6 +777,7 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
         carKept[i] = !ok;
         if (!ok && kCarRefBlocks[i])
         {
+            traceSync("car-ref", i);
             return true;
         }
     }
@@ -767,6 +785,7 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
         (RobbedDriver(e.f[kFirst + kOccupation]) && (!(pedKept[kRefCarThief] ? p->mCarThief : pedRefs[kRefCarThief]) ||
                                                      !(carKept[kRefStolenCar] ? p->mStolenCar : carRefs[kRefStolenCar]))))
     {
+        traceSync("target");
         return true;
     }
     ApplyMembers(p, kValues, kValueCount, e, kFirst);
@@ -808,6 +827,7 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
     }
     p->mpGang = GangAt(e.f[kGangs]);
     p->mDummyGang = GangAt(e.f[kGangs + 1]);
+    traceSync("applied");
     return true;
 }
 

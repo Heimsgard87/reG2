@@ -29,6 +29,10 @@ void (*gPortUpdateCars)();
 bool (*gPortWorldStill)();
 bool (*gPortCarMayExplode)(Car* pCar);
 s32 (*gPortCarHornId)(const Car* pCar);
+// Client-only visual filter. Wheel history still advances when a segment is skipped.
+bool (*gPortDrawSkid)(Car*, s32);
+// Optional network client handling comparison.
+s32 (*gPortFleetHandling)(Car*, s32);
 void (*gPortObjectMade)(Object* pObject);
 bool (*gPortBlastHurts)(Explosion* pExplosion);
 bool (*gPortBlastDebris)(Explosion* pExplosion);

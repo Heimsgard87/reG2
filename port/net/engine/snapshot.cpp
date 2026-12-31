@@ -5,6 +5,8 @@
 #include "internal.hpp"
 #include "dev/dev.hpp"
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include "port/src/rand/owner.hpp"
 #include "port/src/menu.hpp"
 #include "port/src/interpolation.hpp"
@@ -568,8 +570,13 @@ bool net::engine::SetDrawnOffset(uint32_t id, int32_t dx, int32_t dy, int32_t dr
         // Normal frame interpolation still runs without the extra reconciliation offset.
         if (IsCarId(id) && GangWarfareEnabled())
         {
+            // Client A/B test: allow the ordinary reconciliation offsets on marked AI cars.
+            static const bool normalOffsets = [] {
+                const char* value = std::getenv("REG2_GW_NORMAL_OFFSETS");
+                return value && std::strcmp(value, "1") == 0;
+            }();
             Car* car = ReplicaCar(id);
-            if (car && car->mCarSprite == s && car->mDriver && !car->mDriver->mPlayer &&
+            if (!normalOffsets && car && car->mCarSprite == s && car->mDriver && !car->mDriver->mPlayer &&
                 car->mAttachments.GetGangIdxFromSpriteIfAny())
             {
                 dx = dy = drot = 0;

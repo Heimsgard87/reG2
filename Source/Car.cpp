@@ -2264,6 +2264,10 @@ char_type Car::GetCarModelForPhysics()
                     }
 #endif
 
+#if defined(GTA2_PORT) && defined(GTA2_NET_PLAY)
+                    if (gPortFleetHandling)
+                        return (char_type)gPortFleetHandling(this, car_model_enum::HOTDOG_D1);
+#endif
                     return car_model_enum::HOTDOG_D1;
                 }
             }
@@ -2273,6 +2277,10 @@ char_type Car::GetCarModelForPhysics()
                 {
                     return car_model_enum::HOTDOG_D4;
                 }
+#if defined(GTA2_PORT) && defined(GTA2_NET_PLAY)
+                if (gPortFleetHandling)
+                    return (char_type)gPortFleetHandling(this, car_model_enum::HOTDOG_D1);
+#endif
                 return car_model_enum::HOTDOG_D1;
             }
 
@@ -2288,6 +2296,10 @@ char_type Car::GetCarModelForPhysics()
                     return car_model_enum::HOTDOG_D4;
             }
         }
+#if defined(GTA2_PORT) && defined(GTA2_NET_PLAY)
+        if (gPortFleetHandling)
+            return (char_type)gPortFleetHandling(this, this->mCarInfoIdx);
+#endif
         return this->mCarInfoIdx;
     }
 

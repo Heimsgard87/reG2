@@ -19,6 +19,10 @@
 #include "block_face.hpp"
 #if defined(GTA2_NET_PLAY)
 #include "port/net/engine/gangwarfare/missions.hpp"
+#include "port/src/net_hooks.hpp"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #endif
 
 EXTERN_GLOBAL(Ang16, kAng0_677CE8);
@@ -5271,6 +5275,30 @@ void CarAI::AI_Service()
         mTicksSinceAlloc++;
     }
     UpdateDriving();
+#if defined(GTA2_NET_PLAY)
+    // InitAIvars clears HasChaseUpdate for each car. Read it immediately
+    // after this car's native decision, before the next car reuses the globals.
+    static const bool traceDrive = [] {
+        const char* value = getenv("REG2_GW_DRIVE_TRACE");
+        return value && strcmp(value, "1") == 0;
+    }();
+    if (traceDrive && mCar && mCar->mDriver && mCar->mPhysics &&
+        mCar->mDriver->get_occupation() == ped_ocupation_enum::gang_driver_42)
+    {
+        Ped* driver = mCar->mDriver;
+        const CarChaseTask* task = mCar->mpChaseTask;
+        const int id = gPortCarHornId ? (int)gPortCarHornId(mCar) : (int)mCar->mCarId;
+        printf("gw drive: cycle=%u car=%d model=%d icon=%d replay=%d goal=%d internal=%d status=%d "
+               "target=%d task=%d state=%d route=%d chaseUpdate=%d seek=%d halt=%d turn=%d steer=%.4f heading=%d\n",
+               (unsigned)gpRng->get_cur_rng(), id, (int)mCar->mCarInfoIdx,
+               (int)mCar->mAttachments.GetGangIdxFromSpriteIfAny(), (int)(!gPortServer && gPortNoRumble),
+               (int)driver->get_objective(), (int)driver->mInternalObjective, (int)driver->mInternalObjectiveStatus,
+               (int)(driver->mInternalTargetPed != NULL), task ? (int)task->mTaskType : -1,
+               task ? (int)task->mChaseState : -1, task ? (int)task->mFollowingRoute : -1,
+               (int)gCurrCarAI_HasChaseUpdate_677CA8, (int)mSeekingRoad, (int)mCar->IsAIHalted(),
+               (int)mCar->mPhysics->mTurnDirection, mCar->mPhysics->mPointingAngRad.ToFloat(), (int)mAngle.rValue);
+    }
+#endif
 }
 
 MATCH_FUNC(0x453bf0)
