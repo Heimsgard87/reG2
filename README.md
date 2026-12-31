@@ -22,11 +22,15 @@ Each player and host needs their own GTA2 data.
 
 ### Hosting a match with bots
 
+Downtown Gang Warfare enables up to two roaming patrols per gang by default.
+To disable them, set `REG2_GW_AMBIENT=0` on the server before launch.
+Players can still dispatch vehicles from the blue phone.
+
 Use the following server arguments to populate all six slots:
 
-    --map downtown-6p --players 6 --gang-warfare --arena hunter,rammer,hunter,rammer,hunter,rammer --timelimit 30 --fraglimit 50 --port 27920
+    --map downtown-6p --players 6 --gang-warfare --arena hunter,rammer,hunter,rammer,hunter,rammer --rounds on --timelimit 30 --fraglimit 50 --port 27920
 
-For an open-ended sandbox session, replace the time and frag limits
+For an open-ended sandbox session, replace `--rounds on --timelimit 30 --fraglimit 50`
 with `--rounds off --timelimit 0 --fraglimit 0`.
 
 ### Automatic team balancing

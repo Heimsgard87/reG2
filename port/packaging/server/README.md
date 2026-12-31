@@ -17,6 +17,10 @@ After setting up your data below, open a terminal in the extracted server
 folder. Keep MAPS empty for these examples. Running the launcher without
 arguments uses the standard server settings.
 
+Downtown Gang Warfare enables up to two roaming patrols per gang by default.
+To disable them, set `REG2_GW_AMBIENT=0` on the server before launch.
+Players can still dispatch vehicles from the blue phone.
+
 For a six-slot sandbox that you can join alone, use the command for your system.
 
 **Windows PowerShell**

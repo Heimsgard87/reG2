@@ -1818,8 +1818,9 @@ void MaintainAmbientPatrols()
 {
     using namespace net::engine;
     static const bool enabled = [] {
+        // Downtown Gang Warfare hosts can opt out before starting the server.
         const char* value = getenv("REG2_GW_AMBIENT");
-        return value && strcmp(value, "1") == 0;
+        return !value || strcmp(value, "0") != 0;
     }();
     if (!enabled || !gGangPool_CA8 || !gGame_0x40 || !gCar_BC_Pool || !gCarManager_6C ||
         !gPathFinder || !gMap_0x370 || !gGtx_0x106C)
