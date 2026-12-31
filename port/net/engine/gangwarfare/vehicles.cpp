@@ -16,6 +16,7 @@
 #include "Source/ped_graphic_type.hpp"
 #include <stdlib.h>
 #include <random>
+#include <vector>
 #include <unordered_map>
 #include <string.h>
 #include "Gang.hpp"
@@ -65,6 +66,7 @@ struct GangTestCarRecord
     int generation = -1;
     int driverId = 0;
     bool driverDied = false;
+    bool fireExit = false;
     bool retriedAbandoned = false;
     int nextDriver = 0;
     bool returningToDrive = false;
@@ -1361,6 +1363,90 @@ void BrakeAmbientDuels()
     }
 }
 
+// Use the same native stop and door sequence as the dismount drill.
+// The existing passenger loop follows once the driver's seat is empty.
+bool EvacuateFleetDriver(GangTestCarRecord& unit, Ped* driver)
+{
+    using namespace net::engine;
+    if (!driver || driver->isDead() || driver->mPlayer ||
+        driver->get_occupation() != ped_ocupation_enum::gang_driver_42)
+    {
+        unit.fireExit = false;
+        return false;
+    }
+    Car* car = driver->mCar;
+    if (!car)
+    {
+        if (unit.fireExit && driver->mGameObject && !InCarTransition(driver))
+        {
+            unit.fireExit = false;
+            if (driver->get_objective() == objectives_enum::leave_car_36)
+                driver->SetObjective(objectives_enum::no_obj_0);
+        }
+        return false;
+    }
+    if ((u32)car->mCarId != unit.carId || car->mDriver != driver ||
+        (car->mDamageLevel < 3 && !FireLevel(car->mDamage)))
+        return false;
+
+    if (!car->mCarSprite || IsWrecked(car) || car->IsDespawning() || car->IsMarkedForDespawn() ||
+        InCarTransition(driver) || driver->mPedState1 != ped_state_1::in_car_10 ||
+        driver->get_objective() == objectives_enum::leave_car_36)
+        return true;
+
+    if (car->GetVelocity() != Fix16(0))
+    {
+        if (driver->get_objective() != objectives_enum::wait_in_car_27)
+        {
+            driver->SetObjective2(objectives_enum::no_obj_0);
+            driver->SetObjective(objectives_enum::wait_in_car_27);
+        }
+        return true;
+    }
+    car->mAbandoned = true;
+    unit.fireExit = true;
+    StartLeaving(driver);
+    if (FleetDiagnosticsEnabled())
+        printf("gang fire: driver %d leaving car=%u damage=%d\n", unit.driverId, (unsigned)unit.carId, (int)car->mDamage);
+    return true;
+}
+
+// Explosions release patrol slots immediately. Mission cars are exempt
+// from normal recycling, so retain only their IDs until safe to despawn.
+std::vector<u32> fleetWrecks;
+
+void SweepFleetWrecks(int generation, long long now)
+{
+    static int previousGeneration = -1;
+    static long long nextSweep = 0;
+    if (previousGeneration != generation)
+    {
+        fleetWrecks.clear();
+        previousGeneration = generation;
+        nextSweep = 0;
+    }
+    if (fleetWrecks.empty() || now < nextSweep)
+        return;
+    nextSweep = now + 1000000LL;
+    for (auto it = fleetWrecks.begin(); it != fleetWrecks.end();)
+    {
+        Car* car = FleetCar(*it);
+        if (car && car->mDamage == 32001 && !car->IsDespawning() && !car->IsMarkedForDespawn())
+        {
+            if (car->mWreckCountdown || car->IsBeingCrushed() || !EmptyAndAwayFromPlayers(car) ||
+                gGame_0x40->IsCarInAnyPlayerHistory(car))
+            {
+                ++it;
+                continue;
+            }
+            car->MarkForDespawn();
+            if (FleetDiagnosticsEnabled())
+                printf("gang fire: marked wreck car=%u for despawn\n", (unsigned)*it);
+        }
+        it = fleetWrecks.erase(it);
+    }
+}
+
 void RefreshFleet()
 {
     using namespace net::engine;
@@ -1370,6 +1456,7 @@ void RefreshFleet()
     }
     const int generation = GameGeneration();
     const long long now = GameNowUs();
+    SweepFleetWrecks(generation, now);
     for (int i = 0; i < kGangTestFleetSize; ++i)
     {
         GangTestCarRecord& unit = gGangTestCarRecords[i];
@@ -1381,6 +1468,12 @@ void RefreshFleet()
         Car* car = FleetCar(unit.carId);
         if (!car || IsWrecked(car))
         {
+            if (car && car->mDamage == 32001)
+            {
+                fleetWrecks.push_back(unit.carId);
+                if (FleetDiagnosticsEnabled())
+                    printf("gang fire: retired wreck car=%u\n", (unsigned)unit.carId);
+            }
             for (GangTestCarSelection& selection : gGangTestCarSelections)
             {
                 if (selection.generation == generation && selection.index == i)
@@ -1402,6 +1495,8 @@ void RefreshFleet()
         }
         else if (now >= unit.retireAfterUs && !gGame_0x40->IsCarInAnyPlayerHistory(car))
         {
+            if (FleetDiagnosticsEnabled() && car->mDamageLevel >= 3)
+                printf("gang fire: marked empty car=%u for despawn\n", (unsigned)unit.carId);
             // Native pending despawn checks visibility again. Keep the slot until gone.
             car->MarkForDespawn();
             unit.retireAfterUs = 0;
@@ -2427,6 +2522,7 @@ void net::engine::MaintainGangTestCars()
         const bool drilling = UpdateDrill(record, patrolDriver);
         const bool pickup = record.pickupSlot >= 0 && record.waitUntilUs && patrolDriver &&
                             patrolDriver->get_objective() == objectives_enum::wait_in_car_27;
+        const bool evacuating = EvacuateFleetDriver(record, patrolDriver);
         const bool waiting = WaitForCrew(record, patrolDriver);
         const int resumeSlot = pickup && !waiting ? record.pickupSlot : -1;
         if (record.pickupSlot >= 0)
@@ -2435,12 +2531,12 @@ void net::engine::MaintainGangTestCars()
             if (!waiting || !rival || rival->isDead() || GetPlayer(record.pickupSlot)->mWastedOrBusted)
                 record.pickupSlot = -1;
         }
-        if (!drilling && !waiting)
+        if (!drilling && !waiting && !evacuating)
         {
             RecoverDriver(record, patrolDriver);
         }
         // A fresh target scan must not undo the crew wait in the same tick.
-        if (!drilling && !record.parked && patrolDriver && !patrolDriver->isDead() && patrolDriver->mpGang && patrolDriver->mpGang->mUsed && patrolDriver->mCar &&
+        if (!drilling && !evacuating && !record.parked && patrolDriver && !patrolDriver->isDead() && patrolDriver->mpGang && patrolDriver->mpGang->mUsed && patrolDriver->mCar &&
             !InCarTransition(patrolDriver) && patrolDriver->mCar->mDriver == patrolDriver &&
             ((u32)patrolDriver->mCar->mCarId == record.carId ||
              (record.otherCarId && (u32)patrolDriver->mCar->mCarId == record.otherCarId &&
