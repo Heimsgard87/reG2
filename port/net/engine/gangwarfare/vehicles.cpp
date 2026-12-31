@@ -1221,15 +1221,35 @@ bool net::engine::gangwarfare::FleetFootThreat(
         AtCarDoor(target))
         return false;
 
-    const int faction = FleetCrewFaction(target);
+    // Hunters can also engage a rival player's followers. Use the same
+    // live group ownership as combat credit, without registering fleet crew.
+    int faction = FleetCrewFaction(target);
+    if (faction < 0)
+    {
+        if (!target->mPedGroup || target->is_player())
+            return false;
 
-    if (faction < 0 || faction >= kGangTestFactionCount)
-        return false;
+        const int ownerSlot = GangCombatOwnerSlot(target);
+        if (ownerSlot < 0 || ownerSlot == slot)
+            return false;
 
-    const char* own = reinterpret_cast<const char*>(
-        self->mpGang->mName);
+        Ped* owner = InGamePed(ownerSlot);
+        if (!owner || owner->isDead() || owner->get_health() <= 0 ||
+            !owner->mpGang || !owner->mpGang->mUsed)
+            return false;
 
-    if (memcmp(own, kGangTestFactions[faction].name, 4) == 0)
+        for (int i = 0; i < kGangTestFactionCount; ++i)
+        {
+            if (memcmp(owner->mpGang->mName, kGangTestFactions[i].name, 4) == 0)
+            {
+                faction = i;
+                break;
+            }
+        }
+    }
+
+    if (faction < 0 || faction >= kGangTestFactionCount ||
+        memcmp(self->mpGang->mName, kGangTestFactions[faction].name, 4) == 0)
         return false;
 
     health = target->get_health();
