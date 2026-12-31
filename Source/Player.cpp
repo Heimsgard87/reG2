@@ -1064,6 +1064,15 @@ void Player::Hud_Controls(u16 action)
                     gHud_2B00->mZoneName.clear_zones();
                 }
                 break;
+#if defined(GTA2_NET_PLAY)
+            // Active chat consumes printable keys in HandleInputKey above.
+            case DIK_SLASH:
+                if (mIsChatting)
+                {
+                    break;
+                }
+                // fall through
+#endif
             case DIK_F10:
                 if (bStartNetworkGame)
                 {

@@ -64,7 +64,7 @@ void MaintainGangTestCars();
 std::vector<std::string> DetectGangGeneratorDestruction(
     const Snapshot& world);
     std::vector<std::string> RestoreGangGenerators();
-bool GangPhoneNavigationTarget(int slot, int& x, int& y, int& z);
+bool GangPhoneNavigationTarget(int slot, float& x, float& y, int& z);
 typedef void (*GangFragHook)(int killer, int victim, void* user);
 
 void SetGangFragHook(GangFragHook hook, void* user);

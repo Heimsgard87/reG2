@@ -2224,7 +2224,7 @@ void net::Client::ShowRound()
         {
             lines.push_back("You are ready");
         }
-        lines.push_back(pad ? "Start: ready   Back: scores" : "F1 ready   F10 chat   Esc menu");
+        lines.push_back(pad ? "Start: ready   Back: scores" : "F1 ready   / chat   Esc menu");
     }
     else if (results)
     {

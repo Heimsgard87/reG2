@@ -11,6 +11,31 @@ the game.
 - One open UDP port, 27920.
 - Players on the same reG2 release as the server.
 
+## Gang Warfare Alpha 0.2.2 on Downtown
+
+After setting up your data below, open a terminal in the extracted server
+folder. Keep MAPS empty for these examples. Running the launcher without
+arguments uses the standard server settings.
+
+For a six-slot sandbox that you can join alone, use the command for your system.
+
+**Windows PowerShell**
+
+```powershell
+.\reg2-server.bat --map downtown-6p --gang-warfare --rounds off --timelimit 0 --fraglimit 0
+```
+
+**Linux**
+
+```sh
+./reg2-server --map downtown-6p --gang-warfare --rounds off --timelimit 0 --fraglimit 0
+```
+
+For a timed match, replace `--rounds off --timelimit 0 --fraglimit 0` with
+`--timelimit 30 --fraglimit 50`. Use matching Gang Warfare 0.2.2 clients.
+Join at `127.0.0.1:27920` on the host machine or use the host's address
+from another computer.
+
 ## Linux
 
 The package (`reG2-server-linux-x86_64.tar.gz`, for x86_64 with glibc 2.29 or later) holds `reg2-server`, the start

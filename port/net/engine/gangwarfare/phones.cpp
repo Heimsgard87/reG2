@@ -19,9 +19,9 @@ namespace
 {
 using net::engine::gangwarfare::GangServicePhone;
 GangServicePhone gGangPhones[] = {
-    {"zaib", "Zaibatsu", 221, 71, 3, 0, -1},
-    {"yaku", "Yakuza", 50, 176, 2, 180, -1},
-    {"loon", "Loonies", 62, 20, 2, 0, -1},
+    {"zaib", "Zaibatsu", 221.50f, 71.50f, 3, 0, -1},
+    {"yaku", "Yakuza", 50.50f, 176.50f, 2, 180, -1},
+    {"loon", "Loonies", 64.48f, 14.70f, 2, 180, -1},
 };
 
 int gGangPhoneGeneration = -1;
@@ -83,8 +83,8 @@ void net::engine::gangwarfare::ConfigureGangPhones(const char* gangName)
                 continue;
             }
 
-            Fix16 x = Fix16(station.x) + Fix16(1) / Fix16(2);
-            Fix16 y = Fix16(station.y) + Fix16(1) / Fix16(2);
+            Fix16 x = Fix16(station.x);
+            Fix16 y = Fix16(station.y);
 
             Fix16 z = station.z < 0 ? gMap_0x370->FindGroundZForCoord(x, y) : Fix16(station.z);
 
@@ -168,9 +168,9 @@ std::string net::engine::UseGangPhone(
             continue;
         }
 
-        const float dx = ped->get_cam_x().ToFloat() - (phone.x + 0.5f);
+        const float dx = ped->get_cam_x().ToFloat() - phone.x;
 
-        const float dy = ped->get_cam_y().ToFloat() - (phone.y + 0.5f);
+        const float dy = ped->get_cam_y().ToFloat() - phone.y;
 
         const float dz = ped->get_cam_z().ToFloat() - phone.z;
 
@@ -246,7 +246,7 @@ std::string net::engine::UseGangPhone(
     return std::string(station->displayName) + " vehicle services.";
 }
 
-bool net::engine::GangPhoneNavigationTarget(int slot, int& x, int& y, int& z)
+bool net::engine::GangPhoneNavigationTarget(int slot, float& x, float& y, int& z)
 {
     if (!GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
     {

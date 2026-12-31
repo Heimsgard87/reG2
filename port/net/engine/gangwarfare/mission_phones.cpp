@@ -19,13 +19,18 @@ namespace
 struct MissionPhone
 {
     const char* faction;
-    int x;
-    int y;
+    float x;
+    float y;
     int z;
+    int rotationDegrees;
     int objectId = -1;
 };
 
-MissionPhone gMissionPhones[] = {{"zaib", 234, 63, 3}, {"yaku", 47, 158, 2}, {"loon", 48, 23, 2}};
+MissionPhone gMissionPhones[] = {
+    {"zaib", 234.50f, 63.50f, 3, 0},
+    {"yaku", 76.49f, 163.57f, 2, 0},
+    {"loon", 54.71f, 15.26f, 2, 270},
+};
 
 int gMissionPhoneGeneration = -1;
 
@@ -62,11 +67,11 @@ void ConfigureMissionPhone()
     {
         station.objectId = -1;
 
-        const Fix16 x = Fix16(station.x) + Fix16(1) / Fix16(2);
-        const Fix16 y = Fix16(station.y) + Fix16(1) / Fix16(2);
+        const Fix16 x = Fix16(station.x);
+        const Fix16 y = Fix16(station.y);
         const Fix16 z = Fix16(station.z);
 
-        Object* phone = gObject_5C->NewPhysicsObjUnlessBlocked(objects::yellow_phone_179, x, y, z, Ang16(0));
+        Object* phone = gObject_5C->NewPhysicsObjUnlessBlocked(objects::yellow_phone_179, x, y, z, Ang16(station.rotationDegrees * 4));
 
         if (phone)
         {
@@ -76,8 +81,8 @@ void ConfigureMissionPhone()
         printf("gang mission phone: %s %s at (%.2f, %.2f, %.2f)\n",
                phone ? "created" : "failed",
                station.faction,
-               station.x + 0.5f,
-               station.y + 0.5f,
+               station.x,
+               station.y,
                (float)station.z);
     }
 }
@@ -106,14 +111,14 @@ bool MissionPhoneNearby(int slot)
     return false;
     }
 
-    const float dx = ped->get_cam_x().ToFloat() - (phone->x + 0.5f);
-    const float dy = ped->get_cam_y().ToFloat() - (phone->y + 0.5f);
+    const float dx = ped->get_cam_x().ToFloat() - phone->x;
+    const float dy = ped->get_cam_y().ToFloat() - phone->y;
     const float dz = ped->get_cam_z().ToFloat() - phone->z;
 
     return dx * dx + dy * dy <= 0.65f * 0.65f && dz >= -0.75f && dz <= 0.75f;
 }
 
-bool NearestPhoneNavigationTarget(int slot, int& x, int& y, int& z, bool& contracts)
+bool NearestPhoneNavigationTarget(int slot, float& x, float& y, int& z, bool& contracts)
 {
     if (!GangWarfareEnabled() || slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot))
     {
@@ -142,7 +147,7 @@ bool NearestPhoneNavigationTarget(int slot, int& x, int& y, int& z, bool& contra
 
     const MissionPhone* phone = FindMissionPhone(ped);
 
-    contracts = phone && (!hasServices || distanceSquared(phone->x + 0.5f, phone->y + 0.5f) < distanceSquared(x + 0.5f, y + 0.5f));
+    contracts = phone && (!hasServices || distanceSquared(phone->x, phone->y) < distanceSquared(x, y));
 
     if (contracts)
     {

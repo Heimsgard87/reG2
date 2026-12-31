@@ -7,7 +7,8 @@ struct GangServicePhone
     const char* gangName;
     const char* displayName;
 
-    int x, y, z;
+    float x, y; // World coordinates in blocks, including the fractional offset.
+    int z;
 
     int rotationDegrees;
     int objectId;

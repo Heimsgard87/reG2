@@ -6,7 +6,7 @@
 #include <string.h>
 #include <random>
 
-const char* const net::kWarmupNotice = "Warmup: F1 ready, F10 chat, Esc menu";
+const char* const net::kWarmupNotice = "Warmup: F1 ready, / chat, Esc menu";
 const char* const net::kVoteKeys = " (Y / N)";
 
 std::string net::PadNotice(const std::string& text)

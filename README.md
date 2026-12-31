@@ -4,21 +4,21 @@
 
 # reG2 — Gang Warfare
 
-## Playtest Alpha 0.2.1 — Downtown
+## Playtest Alpha 0.2.2 — Downtown
 
-**Downtown is now playable with faction-aware bots!**
+**Bring a crew, hunt a getaway car or pick a fight with a rival patrol.**
 
-Start a match on your own or invite friends to join an ongoing
-gang war between the Zaibatsu, Yakuza and Loonies.
+Use the matching Gang Warfare **0.2.2** client and server packages from
+[the fork's releases](https://github.com/Heimsgard87/reG2/releases).
+The upstream downloads farther down this page are for standard reG2.
+Each player and host needs their own GTA2 data.
 
 ### What's new
 
-- Faction-aware Hunter and Rammer bots.
-- Automatic team balancing without forcing human players to switch gangs.
-- Automatic bot replacement when players join or leave.
-- Native faction emblems on the TAB scoreboard.
-- Improved Loonies bot spawning and navigation accessibility.
-- Faction selection guidance when arena bots are present.
+- Buy weapons and hire guards at your gang's base. New players start with a pistol unless the host selects a different kit.
+- Rival patrols roam Downtown. Take down enemy fleet crews for gang points and destroy rival fleet vehicles for bounties.
+- Track faction scores beside the power meters and check the TAB scoreboard for gang emblems.
+- Contract cleanup now handles departing players and round changes. Mission arrows clear as soon as a job ends.
 
 ### Hosting a match with bots
 
@@ -27,7 +27,7 @@ Use the following server arguments to populate all six slots:
     --map downtown-6p --players 6 --gang-warfare --arena hunter,rammer,hunter,rammer,hunter,rammer --timelimit 30 --fraglimit 50 --port 27920
 
 For an open-ended sandbox session, replace the time and frag limits
-with `--rounds off`.
+with `--rounds off --timelimit 0 --fraglimit 0`.
 
 ### Automatic team balancing
 
@@ -49,11 +49,12 @@ player's reconnect reservation expires.
 - Friendly fire remains possible.
 - Perfect team balance depends on available arena bots.
 
-Use matching Alpha 0.2.1 client and server builds.
-
 Join the Zaibatsu, Yakuza or Loonies in Downtown. Recruit a crew, protect your
 gang’s generators and hunt down getaway cars while rival players hunt you.
 Gang Warfare is an experimental multiplayer mode built on reG2.
+
+Press `/` or `F10` to open multiplayer chat. Type your message and press Enter.
+For a command, type the leading slash once chat is open.
 
 ## Choose your gang
 
@@ -63,9 +64,21 @@ Take down rival players to earn points for your gang.
 
 ## Build your crew
 
-Visit your gang’s **service phone** to hire armed henchmen, dispatch a
-patrol car or call in a reinforcement van. Playing with a friend? Ride
-together as driver and passenger.
+At your gang's base, approach a display on foot to see the price.
+Walk onto it to buy. Step away and return to make another purchase.
+
+| Weapon | Ammo | Price | Recruitment coin | Hire cost |
+| --- | ---: | ---: | --- | ---: |
+| Shotgun | 15 | $200 | Shotgun guard | $300 |
+| Silenced Uzi | 20 | $300 | SMG guard | $500 |
+| Grenades | 5 | $400 | Molotov guard | $700 |
+
+You can hire up to four guards from coins. Use your horn near friendly
+gang members to recruit from the street. You can lead up to seven followers
+in total, including up to three street recruits.
+
+Visit the **blue service phone** on foot to dispatch a patrol car or a
+reinforcement van. You can also ride with a friend as driver and passenger.
 
 Keep an eye on the power indicators in the HUD. Your gang has three
 generators. If rivals destroy all three, the service phone goes offline until
@@ -73,7 +86,7 @@ power returns.
 
 ## Your first contract
 
-1. Walk up to your gang’s **mission phone** and select an interception job
+1. Walk up to your gang’s **yellow mission phone** and select an interception job
    from the phone menu.
 2. Watch the briefing and follow the HUD arrow to the marked vehicle.
    Get close and the driver may floor it. Even after a crash, the target
@@ -81,19 +94,19 @@ power returns.
 3. Destroy the vehicle within **three minutes** to earn **$10,000**.
    Taking out the driver alone won’t complete the job.
 
-After your gang’s **two-minute cooldown**, return to the mission phone
-for another job.
+Your gang shares a **two-minute cooldown** starting when the job ends.
+If the full three minutes expire, the earliest retry is five minutes after acceptance.
 
 | Gang | Mission phone location (map blocks) |
 | --- | --- |
-| Zaibatsu | (234, 63, 3) |
-| Yakuza | (47, 158, 2) |
-| Loonies | (48, 23, 2) |
+| Zaibatsu | (234.50, 63.50, 3) |
+| Yakuza | (76.49, 163.57, 2) |
+| Loonies | (54.71, 15.26, 2) |
 
 ## Start a Downtown playtest
 
-Use matching client and server builds from `experiment/gang-warfare`. Each
-player needs the original game data. See the [build instructions](#building)
+Using a packaged server? Start with the [server quick start](port/packaging/server/README.md).
+Building from source? See the [build instructions](#building)
 below. These Linux examples assume the executable is in `build_linux64`.
 
 Choose **one** server command below. Leave the server running and open a

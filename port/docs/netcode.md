@@ -209,7 +209,7 @@ change may have renumbered it; a dropped player's slot is kept if the map has ro
 a new one). After 30 s it goes back to the
 network page. A new join under the name of a player who left takes that slot, with an empty score.
 
-**Chat** is the game's own: F10 starts a line, each key types into it, Enter ends it, and every machine shows
+**Chat** is the game's own: / or F10 starts a line, each key types into it, Enter ends it, and every machine shows
 "name: line_" while it is typed. The key events reach the server in the commands, so the server's player types the
 same line, and the player entity carries it to the other clients. A key types the character the system's keyboard
 layout gives with shift (`port_TypedChar`): the game's own tables (`data/keyboard`) have one character per key and no

@@ -738,7 +738,8 @@ void Update()
 {
     return;
 }
-        int phoneX, phoneY, phoneZ;
+        float phoneX, phoneY;
+        int phoneZ;
         bool contracts = false;
 
         if (!pPlayer ||
@@ -749,8 +750,8 @@ void Update()
             return;
         }
 
-        const Fix16 targetX = Fix16(phoneX) + Fix16(1) / Fix16(2);
-        const Fix16 targetY = Fix16(phoneY) + Fix16(1) / Fix16(2);
+        const Fix16 targetX = Fix16(phoneX);
+        const Fix16 targetY = Fix16(phoneY);
         const Fix16 targetZ = Fix16(phoneZ);
 
         Fix16 x, y, z;
