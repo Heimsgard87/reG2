@@ -14,7 +14,8 @@ struct ContractNotice
     std::string briefId;
 };
 
-std::string StartContract(int slot, bool* accepted = nullptr);
+enum class ContractKind { Interception, Retrieval };
+std::string StartContract(int slot, bool* accepted = nullptr, ContractKind kind = ContractKind::Interception);
 std::string ContractStatus(int slot);
 std::string CancelContract(int slot);
 void ReleaseContractSlot(int slot);
@@ -25,4 +26,5 @@ bool ContractNavigationTarget(int slot, int& x, int& y, int& z);
 bool IsEvadingContractCar(const Car* car);
 
 inline constexpr int kContractReward = 10000;
+inline constexpr int kRetrievalReward = 15000;
 } // namespace net::engine::gangwarfare

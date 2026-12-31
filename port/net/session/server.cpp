@@ -1451,65 +1451,44 @@ return;
     }
 
     if (mConfig.game.gangWarfare &&
-    (text == "/mission" ||
-     text == "/missionstatus" ||
-     text == "/missioncancel"))
-{
-    if (!engine::MapChangePending() &&
-        engine::CurrentRound().phase == kPhasePlaying)
+        (text == "/mission" || text == "/retrieve" || text == "/missionstatus" || text == "/missioncancel"))
     {
-        if (text == "/mission")
-{
-    if (!mStarted ||
-        !engine::gangwarfare::MissionPhoneNearby(slot))
-    {
-        Notice(slot, "Visit the yellow contract phone.");
-    }
-    else
-    {
-        bool accepted = false;
+        if (engine::MapChangePending() || engine::CurrentRound().phase != kPhasePlaying)
+            return;
 
-const std::string message =
-    engine::gangwarfare::StartContract(slot, &accepted);
-
-Notice(slot, message);
-
-Slot& s = mSlots[slot];
-
-if (accepted && s.used && s.peer != kArenaPeer)
-{
-    const char* brief = "gwintn";
-
-    if (s.gangAffiliation == "zaibatsu")
-        brief = "gwintz";
-    else if (s.gangAffiliation == "yakuza")
-        brief = "gwinty";
-    else if (s.gangAffiliation == "loonies")
-        brief = "gwintl";
-
-        printf("gang brief: sending %s to slot %d\n", brief, slot);
-    BitWriter w;
-    WriteText(w, kMsgGangMissionBrief, brief);
-
-    mTransport->Send(s.peer, kChannelReliable,
-                     w.Data().data(), w.ByteCount(), true);
-}
-    }
-}
-        else if (text == "/missionstatus")
-        {
-            Notice(slot,
-                engine::gangwarfare::ContractStatus(slot));
-        }
+        if (text == "/missionstatus")
+            Notice(slot, engine::gangwarfare::ContractStatus(slot));
+        else if (text == "/missioncancel")
+            Notice(slot, engine::gangwarfare::CancelContract(slot));
+        else if (!mStarted || !engine::gangwarfare::MissionPhoneNearby(slot))
+            Notice(slot, "Visit the yellow contract phone.");
         else
         {
-            Notice(slot,
-                engine::gangwarfare::CancelContract(slot));
-        }
-    }
+            using engine::gangwarfare::ContractKind;
+            const bool retrieval = text == "/retrieve";
+            bool accepted = false;
+            Notice(slot, engine::gangwarfare::StartContract(
+                slot, &accepted, retrieval ? ContractKind::Retrieval : ContractKind::Interception));
 
-    return;
-}
+            Slot& s = mSlots[slot];
+            if (accepted && s.used && s.peer != kArenaPeer)
+            {
+                const char* brief = retrieval ? "gwretn" : "gwintn";
+                if (s.gangAffiliation == "zaibatsu")
+                    brief = retrieval ? "gwretz" : "gwintz";
+                else if (s.gangAffiliation == "yakuza")
+                    brief = retrieval ? "gwrety" : "gwinty";
+                else if (s.gangAffiliation == "loonies")
+                    brief = retrieval ? "gwretl" : "gwintl";
+
+                printf("gang brief: sending %s to slot %d\n", brief, slot);
+                BitWriter w;
+                WriteText(w, kMsgGangMissionBrief, brief);
+                mTransport->Send(s.peer, kChannelReliable, w.Data().data(), w.ByteCount(), true);
+            }
+        }
+        return;
+    }
     // Test controls bypass the service phone. Only enable on a private test server.
     if (mConfig.game.gangWarfare &&
         (text == "/gangcar" || text == "/gangcars" || text == "/gangcar drill" ||

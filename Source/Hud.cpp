@@ -2253,7 +2253,42 @@ size_t Hud_Brief::FormatCurrentBrief()
         const char* id = mCurrBriefs->mBriefIdStr;
         const wchar_t* text = nullptr;
 
-        if (strcmp(id, "gwintz") == 0)
+        if (strcmp(id, "gwretz") == 0)
+        {
+            mFaceIdx = 3;
+            text = L"Recover the marked car. Park it at HQ. We have other plans for it.";
+        }
+        else if (strcmp(id, "gwrety") == 0)
+        {
+            mFaceIdx = 2;
+            text = L"Intercept the car. Take the wheel and bring it back to HQ in one piece.";
+        }
+        else if (strcmp(id, "gwretl") == 0)
+        {
+            mFaceIdx = 1;
+            text = L"Steal that car and park it at HQ! We want the WHOLE car this time!";
+        }
+        else if (strcmp(id, "gwretn") == 0)
+        {
+            mFaceIdx = 8;
+            text = L"Steal the marked car and park it at HQ.";
+        }
+        else if (strcmp(id, "gwdelz") == 0)
+        {
+            mFaceIdx = 3;
+            text = L"Vehicle received. Payment transferred.";
+        }
+        else if (strcmp(id, "gwdely") == 0)
+        {
+            mFaceIdx = 2;
+            text = L"An excellent delivery. Your payment is ready.";
+        }
+        else if (strcmp(id, "gwdell") == 0)
+        {
+            mFaceIdx = 1;
+            text = L"It still has wheels! Pay the driver!";
+        }
+        else if (strcmp(id, "gwintz") == 0)
         {
             mFaceIdx = 3;
             text = L"The driver knows too much. Destroy that car. Leave no evidence!";

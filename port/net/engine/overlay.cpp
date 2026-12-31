@@ -94,6 +94,8 @@ void net::engine::ShowGangMissionBrief(const std::string& id)
     if (gHud_2B00 && GangWarfareEnabled() &&
     (id == "gwintz" || id == "gwinty" ||
      id == "gwintl" || id == "gwintn" ||
+     id == "gwretz" || id == "gwrety" || id == "gwretl" || id == "gwretn" ||
+     id == "gwdelz" || id == "gwdely" || id == "gwdell" ||
      id == "gwcmpz" || id == "gwcmpy" ||
      id == "gwcmpl" || id == "gwcmpn" ||
      id == "gwpatz" || id == "gwpaty" ||
