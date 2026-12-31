@@ -11,9 +11,6 @@
 #include "Source/Weapon.hpp"
 #include "Source/sprite.hpp"
 #include "Source/Car.hpp"
-#include "Source/CarAI.hpp"
-#include "Source/car_chase_state.hpp"
-#include "Source/CarChaseTaskTable.hpp"
 #include "Source/map_0x370.hpp"
 #include "Source/ped_graphic_type.hpp"
 #include <stdlib.h>
@@ -75,19 +72,9 @@ struct GangTestCarRecord
     long long driverGraceUs = 0;
 
     long long traceAfterUs = 0;
-    long long transitionSinceUs = 0;
-    long long seekSinceUs = 0;
     bool traceSeated = false;
     bool traceAlive = false;
     int traceGoal = -1;
-    long long pursuitSampleUs = 0;
-    long long pursuitTailUs = 0;
-    u32 pursuitCar = 0;
-    int pursuitSlot = -1;
-    int pursuitInternal = -1;
-    int pursuitRoute = -1;
-    int pursuitGoal = -1;
-    int pursuitState = -1;
     bool ambient = false;
     bool destructionHandled = false;
     int pickupSlot = -1;
@@ -222,75 +209,6 @@ void TraceFleet(GangTestCarRecord& unit, Ped* driver, const char* event)
     const bool seated = alive && driver->mCar == car && car->mDriver == driver;
     const int goal = alive ? (int)driver->get_objective() : -1;
     const int ai = alive ? (int)driver->mInternalObjective : -1;
-    // Observe the native task without refreshing objectives or retaining pointers.
-    if (!event && FleetDiagnosticsEnabled())
-    {
-        // Follow door transitions even after the pursuit trace expires.
-        const bool inDoor = alive && InCarTransition(driver);
-        if (inDoor != (unit.transitionSinceUs != 0))
-        {
-            printf("gw door: t=%lld assigned=%u driver=%d enteringTransition=%d elapsedUs=%lld alive=%d goal=%d internal=%d state=%d/%d seated=%d\n",
-                   now, (unsigned)unit.carId, unit.driverId, (int)inDoor,
-                   inDoor ? 0LL : now - unit.transitionSinceUs, (int)alive, goal, ai,
-                   alive ? (int)driver->mPedState1 : -1, alive ? (int)driver->mPedState2 : -1, (int)seated);
-            unit.transitionSinceUs = inDoor ? now : 0;
-        }
-        // A former fleet driver can acquire a different car during the same chase.
-        const bool driving = alive && driver->mCar && driver->mCar->mDriver == driver;
-        Car* observed = driving ? driver->mCar : car;
-        const bool chasing = goal == (int)objectives_enum::kill_char_any_means_19;
-        Ped* rival = chasing ? driver->get_objective_target_ped() : nullptr;
-        int slot = -1;
-        for (int i = 0; rival && i < MAX_PLAYERS; ++i)
-        {
-            if (InGamePed(i) == rival)
-            {
-                slot = i;
-                break;
-            }
-        }
-        if (chasing)
-            unit.pursuitTailUs = now + 5000000LL;
-        const CarChaseTask* task = observed->mpChaseTask;
-        const int route = task ? (int)task->mFollowingRoute : -1;
-        const int state = task ? (int)task->mChaseState : -1;
-        if (observed->mCarSprite && now < unit.pursuitTailUs &&
-            ((u32)observed->mCarId != unit.pursuitCar || now >= unit.pursuitSampleUs || goal != unit.pursuitGoal || ai != unit.pursuitInternal ||
-             slot != unit.pursuitSlot || route != unit.pursuitRoute || state != unit.pursuitState))
-        {
-            unit.pursuitCar = (u32)observed->mCarId;
-            unit.pursuitSampleUs = now + 250000LL;
-            unit.pursuitGoal = goal;
-            unit.pursuitInternal = ai;
-            unit.pursuitSlot = slot;
-            unit.pursuitRoute = route;
-            unit.pursuitState = state;
-            const CarAI* control = observed->mAI;
-            Ped* playerTarget = slot >= 0 ? InGamePed(slot) : nullptr;
-            printf("gw pursuit: t=%lld car=%u driver=%d ambient=%d seated=%d goal=%d status=%d internal=%d "
-                   "slot=%d pos=(%.2f,%.2f) target=(%.2f,%.2f) heading=%d speed=%.3f damage=%d "
-                   "task=%d state=%d route=%d routeId=%d snap=%d pickup=%d waiting=%d recovering=%d assigned=%u driving=%d icon=%d "
-                   "halt=%d abandoned=%d aiSpeed=%.3f desired=%.3f aggressive=%d forced=%d stopped=%d yieldTicks=%d "
-                   "obstacle=%d seek=%d cooldown=%d reversing=%d doorUs=%lld\n",
-                   now, (unsigned)observed->mCarId, unit.driverId, (int)unit.ambient, (int)seated, goal,
-                   alive ? (int)driver->mObjectiveStatus : -1, ai, slot,
-                   observed->mCarSprite->mXy.x.ToFloat(), observed->mCarSprite->mXy.y.ToFloat(),
-                   playerTarget ? playerTarget->get_cam_x().ToFloat() : -1.0f,
-                   playerTarget ? playerTarget->get_cam_y().ToFloat() : -1.0f,
-                   (int)observed->mCarSprite->mRotation.rValue / 4,
-                   observed->mPhysics ? observed->GetVelocity().ToFloat() : 0.0f, (int)observed->mDamageLevel,
-                   task ? (int)task->mTaskType : -1, state, route, observed->mAI ? (int)observed->mAI->mRouteIdx : -1,
-                   task ? (int)task->mCanSnapToTarget : -1, unit.pickupSlot, (int)!!unit.waitUntilUs, (int)unit.recovering,
-                   (unsigned)unit.carId, (int)driving, (int)observed->mAttachments.GetGangIdxFromSpriteIfAny(),
-                   (int)observed->IsAIHalted(), (int)observed->mAbandoned,
-                   control ? control->mSpeed.ToFloat() : -1.0f, control ? control->mTargetSpeed.ToFloat() : -1.0f,
-                   control ? (int)control->mBf24.bDriveAggressively : -1, control ? (int)control->mForcedStopTimer : -1,
-                   control ? (int)control->mStoppedTimer : -1, control ? (int)control->mYieldTimer : -1,
-                   control ? (int)control->mObstacleTimer : -1, control ? (int)control->mSeekingRoad : -1,
-                   control ? (int)control->mAccelCooldown : -1, control ? (int)control->mBf24.bReversing : -1,
-                   inDoor ? now - unit.transitionSinceUs : 0LL);
-        }
-    }
     const bool changed = unit.traceSeated != seated || unit.traceAlive != alive ||
                          (seated && goal != unit.traceGoal);
     if (!event && !changed && now < unit.traceAfterUs)
@@ -1453,17 +1371,15 @@ bool net::engine::gangwarfare::DisableFleetChaseSnap(Ped* ped)
         return false;
     }
 
-    // A/B test the pre-068760550 native catch-up only against player slots.
+    // Use native catch-up for player targets by default. Keep the
+    // existing opt-out for sessions that prefer road-only pursuit.
     static const bool nativePlayerSnap = [] {
         const char* value = getenv("REG2_GW_NATIVE_SNAP");
-        return value && strcmp(value, "1") == 0;
+        return !value || strcmp(value, "0") != 0;
     }();
-    if (nativePlayerSnap)
-    {
-        Ped* target = ped->get_objective_target_ped();
-        if (target && target->mPlayer)
-            return false;
-    }
+    Ped* target = ped->get_objective_target_ped();
+    if (nativePlayerSnap && target && target->mPlayer)
+        return false;
 
     // Client replicas have the gang marker but no dispatch roster.
     if (IsServerPed(ped))
@@ -2209,57 +2125,6 @@ std::string net::engine::GangTestCarStatus(int slot, GangCarAction action)
 
     return message;
 }
-// Road seeking suppresses CarAI::UpdateChase. Allow a nearby player to
-// trigger a fresh native chase update after sustained off-road seeking.
-static void RetryCloseFleetChase(GangTestCarRecord& unit, Ped* driver)
-{
-    using namespace net::engine;
-    static const bool enabled = [] {
-        const char* value = getenv("REG2_GW_RETRY_SEEK");
-        return value && strcmp(value, "1") == 0;
-    }();
-    if (!enabled)
-        return;
-
-    Car* car = driver && !driver->isDead() && !driver->mPlayer ? driver->mCar : nullptr;
-    if (!car || (u32)car->mCarId != unit.carId || car->mDriver != driver ||
-        !car->mAI || !car->mAI->mSeekingRoad || !car->mCarSprite || car->IsAIHalted() ||
-        car->mAbandoned || IsWrecked(car) || car->IsDespawning() || car->IsMarkedForDespawn() ||
-        unit.parked || unit.drillUntilUs || unit.waitUntilUs || InCarTransition(driver) ||
-        driver->get_objective() != objectives_enum::kill_char_any_means_19 ||
-        !car->mpChaseTask || car->mpChaseTask->mTaskType != car_task_type::kill_ped_5)
-    {
-        unit.seekSinceUs = 0;
-        return;
-    }
-    Ped* target = car->mpChaseTask->mpTargetPed;
-    int slot = 0;
-    while (target && slot < MAX_PLAYERS && InGamePed(slot) != target)
-        ++slot;
-    if (!target || slot == MAX_PLAYERS || target != driver->get_objective_target_ped() ||
-        target->isDead() || !target->mCar || target->mCar == car || GetPlayer(slot)->mWastedOrBusted)
-    {
-        unit.seekSinceUs = 0;
-        return;
-    }
-    const long long now = GameNowUs();
-    if (!unit.seekSinceUs)
-        unit.seekSinceUs = now;
-    if (now - unit.seekSinceUs < 1500000LL ||
-        !(Fix16::MaxAbsDistance(car->mCarSprite->mXy.x, car->mCarSprite->mXy.y,
-                                target->get_cam_x(), target->get_cam_y()) < Fix16(5)))
-        return;
-
-    if (FleetDiagnosticsEnabled())
-        printf("gw seek retry: t=%lld car=%u slot=%d seekUs=%lld\n",
-               now, (unsigned)unit.carId, slot, now - unit.seekSinceUs);
-    unit.seekSinceUs = 0;
-    // Same steering reset as CarAI::ManageCollisions. Leave the task intact.
-    car->mAI->mSeekingRoad = 0;
-    car->mAI->mBf24.bReversing = false;
-    car->mAI->mBf24.bTurning = false;
-}
-
 void net::engine::MaintainGangTestCars()
 {
     if (!GangWarfareEnabled() || !gPedManager)
@@ -2286,7 +2151,6 @@ void net::engine::MaintainGangTestCars()
             record.driverGraceUs = 0;
         }
         TraceFleet(record, patrolDriver, nullptr);
-        RetryCloseFleetChase(record, patrolDriver);
         const bool drilling = UpdateDrill(record, patrolDriver);
         const bool pickup = record.pickupSlot >= 0 && record.waitUntilUs && patrolDriver &&
                             patrolDriver->get_objective() == objectives_enum::wait_in_car_27;

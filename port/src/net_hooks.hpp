@@ -127,10 +127,6 @@ extern bool (*gPortCarMayExplode)(Car* pCar);
 // Car::TryHonkHorn's id, whose low bits pick the cars that honk and shout: NULL but on a network client, whose cars the
 // server sends go by the server's id
 extern s32 (*gPortCarHornId)(const Car* pCar);
-// Client-only visual filter. Wheel history still advances when a segment is skipped.
-extern bool (*gPortDrawSkid)(Car*, s32);
-// Optional network client handling comparison.
-extern s32 (*gPortFleetHandling)(Car*, s32);
 // Called as Object_5C::CreateObject makes an object, its model set: a network game keys the ones it predicts
 // (port/net/engine/shots.cpp). NULL but in a network game
 extern void (*gPortObjectMade)(Object* pObject);

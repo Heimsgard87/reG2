@@ -7,9 +7,6 @@
 #include "port/src/net_hooks.hpp"
 #include "port/src/rand/owner.hpp"
 #include "Source/Car.hpp"
-#include "Source/CarPhysics.hpp"
-#include "Source/CarChaseTaskTable.hpp"
-#include <stdlib.h>
 #include "Source/Char_Pool.hpp"
 #include "Source/Game.hpp"
 #include "Source/Ped.hpp"
@@ -318,101 +315,6 @@ Car* MapCar(Pass& a, const EntityState& e)
     return car;
 }
 
-// Compare the restored client tick with that same tick on the server.
-// Read before MoveCar as it already rebinds the physics to the snapshot pose.
-struct FleetSkidSample
-{
-    float x, y, front, rear;
-    int heading;
-    unsigned mask;
-    float wx[4], wy[4];
-
-    void Read(CarPhysics* m)
-    {
-        x = m->mCp1.x.ToFloat();
-        y = m->mCp1.y.ToFloat();
-        heading = (int)m->mTheta.rValue;
-        front = m->mFrontSkid.ToFloat();
-        rear = m->mRearSkid.ToFloat();
-        mask = 0;
-        for (int i = 0; i < 4; ++i)
-        {
-            if (!m->mLastSkidPos[i].IsNull())
-                mask |= 1u << i;
-            wx[i] = m->mLastSkidPos[i].x.ToFloat();
-            wy[i] = m->mLastSkidPos[i].y.ToFloat();
-        }
-    }
-};
-
-void TraceFleetSkids(const EntityState& e, const FleetSkidSample& before, CarPhysics* physics)
-{
-    FleetSkidSample after;
-    after.Read(physics);
-    if (!(before.mask | after.mask))
-        return;
-    float maxDelta = 0;
-    const unsigned common = before.mask & after.mask;
-    for (int i = 0; i < 4; ++i)
-    {
-        if (!(common & (1u << i)))
-            continue;
-        const float dx = before.wx[i] - after.wx[i], dy = before.wy[i] - after.wy[i];
-        maxDelta = std::max(maxDelta, std::max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy));
-    }
-    printf("gw skid: cycle=%u car=%u model=%d local=(%.3f,%.3f,%d) server=(%.3f,%.3f,%d) "
-           "wheels=%u/%u common=%u maxAxis=%.4f front=%.4f/%.4f rear=%.4f/%.4f\n",
-           (unsigned)gpRng->get_cur_rng(), (unsigned)(e.id - kCarIdBase), (int)e.f[kCarModel],
-           before.x, before.y, before.heading, after.x, after.y, after.heading,
-           before.mask, after.mask, common, maxDelta, before.front, after.front, before.rear, after.rear);
-}
-
-// Visual hint only. Never feed this back into the physics or snapshot.
-struct FleetWheelHint
-{
-    uint32_t localId, cycle, mask;
-};
-std::unordered_map<const Car*, FleetWheelHint> gFleetWheels;
-
-bool DrawFleetSkid(Car* car, s32 wheel)
-{
-    const auto it = gFleetWheels.find(car);
-    if (it == gFleetWheels.end() || (unsigned)wheel >= 4 || !car->mDriver || car->mDriver->mPlayer)
-        return true;
-    const FleetWheelHint& hint = it->second;
-    // Reject reused slots, previous timelines and stale hints after a packet gap.
-    if ((uint32_t)car->mCarId != hint.localId || (uint32_t)gpRng->get_cur_rng() - hint.cycle > 6u)
-        return true;
-    return (hint.mask & (1u << wheel)) != 0;
-}
-
-// Only a short-lived client prediction hint. The model byte is already
-// replicated. Never use an arbitrary snapshot value as a physics table index.
-struct HandlingHint
-{
-    uint32_t localId, cycle;
-    int model, selected;
-};
-std::unordered_map<const Car*, HandlingHint> gHandling;
-bool gMatchHandling;
-
-s32 FleetHandling(Car* car, s32 native)
-{
-    if (car->mCarInfoIdx != car_model_enum::VTYPE && car->mCarInfoIdx != car_model_enum::ISETTA &&
-        car->mCarInfoIdx != car_model_enum::MIURA)
-        return native;
-    const auto it = gHandling.find(car);
-    if (it == gHandling.end() || !car->mDriver || car->mDriver->mPlayer ||
-        car->mDriver->get_occupation() != ped_ocupation_enum::gang_driver_42)
-        return native;
-    const HandlingHint& h = it->second;
-    if ((uint32_t)car->mCarId != h.localId || car->mCarInfoIdx != h.model ||
-        (uint32_t)gpRng->get_cur_rng() - h.cycle > 6u ||
-        (h.selected != h.model && h.selected != car_model_enum::HOTDOG_D1))
-        return native;
-    return h.selected;
-}
-
 void ApplyCar(Pass& a, const EntityState& e)
 {
     a.seen.insert(e.id);
@@ -436,21 +338,6 @@ void ApplyCar(Pass& a, const EntityState& e)
             car->SetDriver(NULL);
         }
     }
-    static const bool traceSkids = [] {
-        const char* value = getenv("REG2_GW_SKID_TRACE");
-        return value && strcmp(value, "1") == 0;
-    }();
-    const bool inspectHandling = (traceSkids || gMatchHandling) && GangWarfareEnabled() &&
-                                 CarHasPhysics(e) && !a.playerIn.count(car) && car->mPhysics &&
-                                 car->mDriver && !car->mDriver->mPlayer &&
-                                 car->mDriver->get_occupation() == ped_ocupation_enum::gang_driver_42;
-    // Include a gang driver after a switch to an unmarked car too.
-    const bool compareWheels = traceSkids && !fresh && (e.f[kCarGangIcon] || inspectHandling) &&
-                               GangWarfareEnabled() && car->mPhysics && CarHasPhysics(e) && !a.playerIn.count(car);
-    const int priorModel = inspectHandling ? (int)car->mPhysics->mCarModel : -1;
-    FleetSkidSample predicted;
-    if (compareWheels)
-        predicted.Read(car->mPhysics);
     // A car a player sits in follows the player (players.cpp), a train's its train; one being entered, the server
     if (!a.playerIn.count(car) || car->IsTrainModel())
     {
@@ -458,38 +345,6 @@ void ApplyCar(Pass& a, const EntityState& e)
         MoveCar(car, Raw(e.f[kCarX]), Raw(e.f[kCarY]), Raw(e.f[kCarZ]), Angle(e.f[kCarRot]));
     }
     SetCarPhysics(car, e); // a player's car too: its place came with the player
-    if (inspectHandling && car->mPhysics)
-    {
-        const int selected = (int)car->mPhysics->mCarModel;
-        const uint32_t cycle = (uint32_t)gpRng->get_cur_rng();
-        const int route = car->mpChaseTask ? (int)car->mpChaseTask->mFollowingRoute : -1;
-        if (gMatchHandling && e.f[kCarGangIcon])
-            gHandling[car] = HandlingHint{(uint32_t)car->mCarId, cycle, (int)e.f[kCarModel], selected};
-        else
-            gHandling.erase(car);
-        if (traceSkids && !fresh)
-            printf("gw handling: cycle=%u car=%u icon=%d model=%d predicted=%d server=%d localRoute=%d next=%d\n",
-                   (unsigned)cycle, (unsigned)(e.id - kCarIdBase), (int)e.f[kCarGangIcon],
-                   (int)e.f[kCarModel], priorModel, selected, route, (int)car->GetCarModelForPhysics());
-    }
-    else if (gMatchHandling)
-        gHandling.erase(car);
-    if (gPortDrawSkid)
-    {
-        if (e.f[kCarGangIcon] && GangWarfareEnabled() && !a.playerIn.count(car) &&
-            CarHasPhysics(e) && car->mPhysics)
-        {
-            uint32_t mask = 0;
-            for (int i = 0; i < 4; ++i)
-                if (!car->mPhysics->mLastSkidPos[i].IsNull())
-                    mask |= 1u << i;
-            gFleetWheels[car] = FleetWheelHint{(uint32_t)car->mCarId, (uint32_t)gpRng->get_cur_rng(), mask};
-        }
-        else
-            gFleetWheels.erase(car);
-    }
-    if (compareWheels && car->mPhysics)
-        TraceFleetSkids(e, predicted, car->mPhysics);
     ApplyCarAi(car, e);
     const bool wreckHereOnly = !SetCarState(car, e, fresh);
     if (wreckHereOnly && a.playerIn.count(car) && !a.referenced.count(car) && !car->IsTrainModel())
@@ -984,8 +839,6 @@ Car* net::engine::ReplicaCar(uint32_t netId)
 // A new game (the next map): the old game's cars and peds are gone, and their pool slots are the new game's
 void net::engine::ClearReplicas()
 {
-    gFleetWheels.clear();
-    gHandling.clear();
     gCars.clear();
     gPeds.clear();
     gCarIds.clear();
@@ -1079,15 +932,6 @@ void net::engine::SetRandOwners(bool client)
     PortRand::gCarKey = client ? ClientCarKey : ServerCarKey;
     PortRand::gTickHook = client ? ClientTickStart : NULL;
     gPortCarHornId = client ? ClientCarHornId : NULL;
-    const char* filter = getenv("REG2_GW_SKID_FILTER");
-    gPortDrawSkid = client && filter && strcmp(filter, "1") == 0 ? DrawFleetSkid : NULL;
-    if (gPortDrawSkid)
-        printf("gw skid: fleet wheel filter enabled\n");
-    const char* match = getenv("REG2_GW_MATCH_HANDLING");
-    gMatchHandling = client && match && strcmp(match, "1") == 0;
-    gPortFleetHandling = gMatchHandling ? FleetHandling : NULL;
-    if (gMatchHandling)
-        printf("gw handling: server model matching enabled\n");
     InstallShots(true, client);
 }
 
@@ -1098,11 +942,6 @@ void net::engine::ClearRandOwners()
     PortRand::gCarKey = NULL;
     PortRand::gTickHook = NULL;
     gPortCarHornId = NULL;
-    gPortFleetHandling = NULL;
-    gMatchHandling = false;
-    gHandling.clear();
-    gPortDrawSkid = NULL;
-    gFleetWheels.clear();
     InstallShots(false, false);
 }
 

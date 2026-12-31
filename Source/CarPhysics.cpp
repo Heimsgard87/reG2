@@ -29,9 +29,6 @@ void port_PadVehicleInput(float* pForward, float* pBackward, float* pSteer);
 #if defined(GTA2_PORT)
 // Port: skid marks drawn between logic steps (SpawnSkidSegment), BLOOD EFFECTS.
 #include "../port/src/interpolation.hpp"
-#if defined(GTA2_NET_PLAY)
-#include "../port/src/net_hooks.hpp"
-#endif
 #include "../port/src/blood_effects.hpp"
 #endif
 
@@ -1741,14 +1738,7 @@ void CarPhysics::SpawnSkidSegment(s32 box_idx, Fix16_Point wheel_offset, s32 sur
     else
     {
         Fix16_Point* pBoxCorner = &this->mLastSkidPos[static_cast<u8>(box_idx)];
-#if defined(GTA2_PORT) && defined(GTA2_NET_PLAY)
-        // Keep the native wheel endpoint below even if prediction would paint
-        // a dry-road segment for a wheel the server saw gripping.
-        const bool draw = surface == 3 || !gPortDrawSkid || gPortDrawSkid(mpCar, box_idx);
-        if (draw && !pBoxCorner->IsNull())
-#else
         if (!pBoxCorner->IsNull())
-#endif
         {
             skid_vec = wheel_offset - *pBoxCorner;
             skid_mid = pBoxCorner->Add(wheel_offset) / 2;
