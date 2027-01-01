@@ -837,7 +837,6 @@ std::string StartContract(int slot, bool* accepted, ContractKind kind)
 
     if (kind == ContractKind::Retrieval)
     {
-        printf("gang retrieval: slot %d car %d drop (%d,%d,%d)\n", slot, contract.carId, drop.x, drop.y, drop.z);
         if (drop.garage >= 0)
             return "Steal the marked car and park inside your garage. 180s. $" + std::to_string(kRetrievalReward);
         return "Steal the marked car and park it at HQ. 180s. $" + std::to_string(kRetrievalReward);
@@ -984,7 +983,11 @@ std::vector<ContractNotice> MaintainContracts()
             car->CancelDespawn();
             UpdateContractDriver(contract, car, owner);
             const bool driving = DrivingTarget(owner, car);
-            if (driving && ParkedAtDropOff(car, contract.drop))
+            const bool parked = driving && ParkedAtDropOff(car, contract.drop);
+            if (!parked)
+                contract.handoffBlocked = false;
+
+            if (parked)
             {
                 const bool garage = contract.drop.garage >= 0;
                 if (garage && !TryGarageHandoff(car, contract.drop))

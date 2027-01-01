@@ -370,7 +370,6 @@ void RestoreGarageFloor(const GarageSite& site)
         return;
     }
 
-    int filled = 0;
     for (int y = site.y; y >= site.y - 3 && y >= site.north; --y)
     {
         for (int x = site.x - 2; x <= site.x + 1; ++x)
@@ -384,10 +383,22 @@ void RestoreGarageFloor(const GarageSite& site)
             const bool threshold = y == site.y && (x == site.x - 1 || x == site.x);
             const u16 tile = threshold ? 274 : 64;
             map->ChangeBlock(x, y, 1, block_side::lid_5, (u16)(floor->mLid | tile));
-            ++filled;
         }
     }
-    printf("gw garage: %s floor restored %d tiles\n", site.name, filled);
+}
+
+// Only offer a delivery after all twelve interior cells have visible flooring.
+// A skipped repair must fall back to the HQ drop, even if the walls would fit.
+bool HasGarageFloor(const GarageSite& site)
+{
+    for (int y = site.y - 2; y <= site.y; ++y)
+        for (int x = site.x - 2; x < site.x + 2; ++x)
+        {
+            const auto* floor = gMap_0x370->GetBlock(x, y, 1);
+            if (!floor || !(floor->mLid & block_face::tile_idx_mask))
+                return false;
+        }
+    return true;
 }
 
 // The opening spans [x-1,x+1) at y+1. Leave one block on each side
@@ -431,7 +442,6 @@ bool BoxGarage(const GarageSite& site)
         const Face& f = pending[i];
         map->ChangeBlock(f.x, f.y, 2, f.side, site.wall);
     }
-    printf("gw garage: %s 4x3 bay, added %d wall faces\n", site.name, count);
     return true;
 }
 
@@ -491,20 +501,19 @@ void SetupDowntownGarages()
         door->mbAuto = false;
         door->SetOpenType(door_open_type::none);
         door->set_close_type(door_close_type::close_never);
-        printf("gw garage: %s closed at (%d,%d,2)\n", site.name, (int)site.x, (int)site.y);
     }
     RestoreGarageFloor(kGarages[1]); // Yakuza
     RestoreGarageFloor(kGarages[2]); // Zaibatsu
     for (GarageSite& site : kGarages)
     {
-        if (BoxGarage(site))
+        if (HasGarageFloor(site) && BoxGarage(site))
         {
             site.west = site.x - 2;
             site.east = site.x + 2;
             site.north = site.y - 2;
         }
         else
-            printf("gw garage: %s bay skipped, keeping original bounds\n", site.name);
+            printf("gw garage: %s bay unavailable, using HQ delivery\n", site.name);
     }
     gDeliveryDoorsReady = true;
 }
@@ -552,7 +561,7 @@ bool GarageOccupied(int index, Door& door)
     return false;
 }
 
-void SetGarageOpen(int i, bool open, const char* side)
+void SetGarageOpen(int i, bool open)
 {
     Door& door = gDoor_4D4->mDoors[i];
     if (open == door.IsOpen())
@@ -571,7 +580,6 @@ void SetGarageOpen(int i, bool open, const char* side)
         // Queue the native close sound for the next simulation tick.
         door.mCloseTimer = 1;
     }
-    printf("gw garage: %s %s %s\n", side, kGarages[i].name, open ? "open" : "closed");
 }
 }
 
@@ -623,11 +631,11 @@ void net::engine::ServiceDeliveryGarages()
         Door& door = gDoor_4D4->mDoors[i];
         if (GarageOccupied(i, door))
         {
-            SetGarageOpen(i, true, "server");
+            SetGarageOpen(i, true);
             door.mCloseTimer = door.mCloseDelay;
         }
         else if (door.IsOpen() && (!door.mCloseTimer || --door.mCloseTimer == 0))
-            SetGarageOpen(i, false, "server");
+            SetGarageOpen(i, false);
     }
 }
 
@@ -645,7 +653,7 @@ void net::engine::ApplyGarageDoorMask(int mask)
 {
     if (DeliveryGaragesActive())
         for (int i = 0; i < 3; ++i)
-            SetGarageOpen(i, (mask & (1 << i)) != 0, "client");
+            SetGarageOpen(i, (mask & (1 << i)) != 0);
 }
 #endif
 
