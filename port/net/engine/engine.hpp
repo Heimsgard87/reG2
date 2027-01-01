@@ -34,6 +34,10 @@ struct NetworkGame
 // Before WinMain: the game boots this network game (with -N on its command line)
 void StartNetworkGame(const NetworkGame& game);
 bool GangWarfareEnabled();
+bool DeliveryGaragesActive();
+void ServiceDeliveryGarages();
+int GarageDoorMask();
+void ApplyGarageDoorMask(int mask);
 void ForgetGangWeaponBlast(Object* blast);
 void TagGangWeaponBlast(Object* blast, int pedId);
 bool ProtectGangGenerator(Object* target, Object* blast);

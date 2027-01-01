@@ -2,6 +2,7 @@
 #include "world.hpp"
 #include "internal.hpp"
 #include "Source/Door.hpp"
+#include "Source/gtx_0x106C.hpp"
 #include "Source/DoorPool.hpp"
 #include "Source/Game.hpp"
 #include "Source/Light.hpp"
@@ -147,6 +148,21 @@ std::vector<net::engine::Block> net::engine::WorldBlocks()
             {
                 Block door = {(unsigned char*)b, sizeof(*b), "door block"};
                 blocks.push_back(door);
+            }
+        }
+    }
+    // Animations change these heap mappings. Restore them with the door
+    // faces so a rewind cannot leave a later frame on an earlier tick.
+    if (DeliveryGaragesActive())
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            const DoorAnimInfo& info = gDoorAnimInfo[i];
+            const int tiles[] = {info.mInternalTileIdx, info.mOpenInternalTileIdx};
+            for (int tile : tiles)
+            {
+                auto& value = gGtx_0x106C->mTile->mTileMapping[tile];
+                blocks.push_back({(unsigned char*)&value, sizeof(value), "garage tile"});
             }
         }
     }

@@ -71,6 +71,7 @@
 #include "port/net/engine/engine.hpp"
 #include "ObjectPool.hpp"
 #include "block_side.hpp"
+#include "block_face.hpp"
 #include <cstdio>
 #include <cctype>
 #endif
@@ -336,17 +337,114 @@ bool GarageFileMatches(const char* path, const char* name)
     return !*leaf && !*name;
 }
 
-// Closed placement test only. Register at level start on both peers,
-// before the network world captures its list of mutable door blocks.
-void SetupDowntownGaragePreview()
+struct GarageSite
 {
+    const char* name;
+    u8 x, y;
+    u16 wall;
+    int west, east, north; // interior bounds in wil-multi.gmp
+};
+constexpr GarageSite kOriginalGarages[] = {
+    {"loon", 40, 3, 0xf6a, 36, 43, 1},
+    {"yaku", 35, 187, 0xdd5, 32, 38, 183},
+    {"zaib", 192, 63, 0xc6a, 189, 195, 55},
+};
+// Keep the wider occupancy check when a custom map cannot be boxed.
+GarageSite kGarages[GTA2_COUNTOF(kOriginalGarages)];
+bool gDeliveryDoorsReady = false;
+
+// wil-multi retains the collision floor but removes its visible lid tiles.
+// Repaint only blank faces behind the opening, never the shared map blocks.
+void RestoreGarageFloor(const GarageSite& site)
+{
+    auto* map = gMap_0x370;
+    constexpr int kCells = 4 * 4;
+    // ChangeBlock can clone a block and a column (header + up to eight
+    // levels) per cell. Leave room for the game's later map changes.
+    if (map->mObj.mMaxIdx + kCells > GTA2_COUNTOF(map->mObj.mDmapInfos) ||
+        map->mNumBlocks354 + kCells > (u32)map->mNumBlocksExtra ||
+        map->mColumnWords360 + 9 * kCells > (u32)map->mColumnWordExtra)
+    {
+        printf("gw garage: %s floor skipped, insufficient map space\n", site.name);
+        return;
+    }
+
+    int filled = 0;
+    for (int y = site.y; y >= site.y - 3 && y >= site.north; --y)
+    {
+        for (int x = site.x - 2; x <= site.x + 1; ++x)
+        {
+            const auto* floor = map->GetBlock(x, y, 1);
+            if (!floor || floor->mSlopeType != FIELD || (floor->mLid & block_face::tile_idx_mask))
+                continue;
+
+            // The original Downtown threshold uses tile 274 between
+            // two pavement tiles. Keep the map's lighting and orientation.
+            const bool threshold = y == site.y && (x == site.x - 1 || x == site.x);
+            const u16 tile = threshold ? 274 : 64;
+            map->ChangeBlock(x, y, 1, block_side::lid_5, (u16)(floor->mLid | tile));
+            ++filled;
+        }
+    }
+    printf("gw garage: %s floor restored %d tiles\n", site.name, filled);
+}
+
+// The opening spans [x-1,x+1) at y+1. Leave one block on each side
+// and three rows behind it. Wall faces point inward from adjacent cells.
+bool BoxGarage(const GarageSite& site)
+{
+    auto* map = gMap_0x370;
+    struct Face { int x, y, side; };
+    Face pending[10];
+    int count = 0;
+    const auto check = [&](int x, int y, int side)
+    {
+        const auto* b = map->GetBlock(x, y, 2);
+        if (!b)
+            return false;
+        const u16 word = side == block_side::right_2 ? b->mRight :
+                         side == block_side::left_1 ? b->mLeft : b->mBottom;
+        // The Loonies already have a rear wall at the map edge.
+        if (word & block_face::wall)
+            return true;
+        if (word || b->mSlopeType != AIR)
+            return false;
+        pending[count++] = {x, y, side};
+        return true;
+    };
+
+    for (int y = site.y - 2; y <= site.y; ++y)
+        if (!check(site.x - 3, y, block_side::right_2) || !check(site.x + 2, y, block_side::left_1))
+            return false;
+    for (int x = site.x - 2; x < site.x + 2; ++x)
+        if (!check(x, site.y - 3, block_side::bottom_4))
+            return false;
+
+    // Preflight the whole room before cloning any columns or blocks.
+    if (map->mObj.mMaxIdx + count > (int)GTA2_COUNTOF(map->mObj.mDmapInfos) ||
+        map->mNumBlocks354 + count > (u32)map->mNumBlocksExtra ||
+        map->mColumnWords360 + 9 * count > (u32)map->mColumnWordExtra)
+        return false;
+    for (int i = 0; i < count; ++i)
+    {
+        const Face& f = pending[i];
+        map->ChangeBlock(f.x, f.y, 2, f.side, site.wall);
+    }
+    printf("gw garage: %s 4x3 bay, added %d wall faces\n", site.name, count);
+    return true;
+}
+
+// Register at level start on both peers, before the rollback block list.
+void SetupDowntownGarages()
+{
+    gDeliveryDoorsReady = false;
+    for (int i = 0; i < 3; ++i)
+        kGarages[i] = kOriginalGarages[i];
     if (!net::engine::GangWarfareEnabled() ||
         !GarageFileMatches(gGameSession.GetMapName(), "wil-multi.gmp") ||
         !GarageFileMatches(gGameSession.GetScriptName(), "downtown-6p.scr"))
         return;
 
-    struct Site { const char* name; u8 x, y; u16 wall; };
-    const Site sites[] = {{"loon", 40, 3, 0xf6a}, {"yaku", 35, 187, 0xdd5}, {"zaib", 192, 63, 0xc6a}};
     if (!gDoor_4D4 || gDoor_4D4->mCount || gDoorAnimInfo[0].mStartFrame || gDoorAnimInfo[0].mEndFrame ||
         !gMap_0x370 || !gGtx_0x106C || !gObject_5C || !gObject_2C_Pool || gObject_2C_Pool->PortFree(6) < 6)
     {
@@ -358,15 +456,15 @@ void SetupDowntownGaragePreview()
     for (int i = 992; i <= 1023; ++i)
         if (!gGtx_0x106C->GetTile(i))
             ++freeTiles;
-    if (freeTiles < 2)
+    if (freeTiles < 6)
     {
-        printf("gw garage: skipped, no tile pair available\n");
+        printf("gw garage: skipped, need six reserved tiles\n");
         return;
     }
 
     // A bottom-facing double door also replaces the block to its west.
     // Check every site before changing any tiles on a custom map.
-    for (const Site& site : sites)
+    for (const GarageSite& site : kGarages)
         for (int x = site.x - 1; x <= site.x; ++x)
         {
             const auto* wall = gMap_0x370->GetBlock(x, site.y, 2);
@@ -378,16 +476,140 @@ void SetupDowntownGaragePreview()
             }
         }
 
-    gDoor_4D4->RegisterDoorInfo(128, 135, 2);
-    for (const Site& site : sites)
+    for (int i = 0; i < 3; ++i)
+        if (gDoorAnimInfo[i].mStartFrame || gDoorAnimInfo[i].mEndFrame)
+            return;
+    for (int i = 0; i < 3; ++i)
     {
-        Door* door = gDoor_4D4->RegisterDoubleDoorNoCheck(0, site.x, site.y, 2, block_side::bottom_4, 1, 0);
+        const GarageSite& site = kGarages[i];
+        // RegisterDoorInfo leaves the open tile unmapped until first use.
+        // Reserve it now, or the next door reuses it as its closed tile.
+        gDoor_4D4->RegisterDoorInfo(128, 135, 2);
+        gGtx_0x106C->SetTileRemap(gDoorAnimInfo[i].mOpenInternalTileIdx, 135);
+        Door* door = gDoor_4D4->RegisterDoubleDoorNoCheck(i, site.x, site.y, 2, block_side::bottom_4, 1, 0);
         door->mbAuto = false;
         door->SetOpenType(door_open_type::none);
         door->set_close_type(door_close_type::close_never);
         printf("gw garage: %s closed at (%d,%d,2)\n", site.name, (int)site.x, (int)site.y);
     }
+    RestoreGarageFloor(kGarages[1]); // Yakuza
+    RestoreGarageFloor(kGarages[2]); // Zaibatsu
+    for (GarageSite& site : kGarages)
+    {
+        if (BoxGarage(site))
+        {
+            site.west = site.x - 2;
+            site.east = site.x + 2;
+            site.north = site.y - 2;
+        }
+        else
+            printf("gw garage: %s bay skipped, keeping original bounds\n", site.name);
+    }
+    gDeliveryDoorsReady = true;
 }
+
+// Only a live player driver can open a closed garage. Once it is open,
+// keep a way out for passengers, dismounted players and other traffic.
+bool GarageOccupied(const GarageSite& site, Door& door)
+{
+    const bool open = door.IsOpen();
+    const auto inside = [&](Sprite* sprite)
+    {
+        const float x = sprite->mXy.x.ToFloat(), y = sprite->mXy.y.ToFloat();
+        if (x >= site.west && x < site.east && y >= site.north && y < site.y + 1)
+            return true;
+        if (x < site.x - 6 || x > site.x + 6 || y < site.y - 6 || y > site.y + 6)
+            return false;
+        return !door.IsSpriteClearOfDoorCollision(sprite);
+    };
+    for (Car* car = gCar_BC_Pool->mPool.mpPrev; car; car = car->mpNext)
+    {
+        Sprite* s = car->mCarSprite;
+        if (!s || s->mZpos < Fix16(1.25f) || s->mZpos > Fix16(2.75f))
+            continue;
+        const float dx = s->mXy.x.ToFloat() - site.x;
+        const float dy = s->mXy.y.ToFloat() - (site.y + 1);
+        Ped* driver = car->mDriver;
+        if (dx >= -1.4f && dx <= 1.4f && dy >= 0 && dy <= 1.9f &&
+            driver && driver->mCar == car && !driver->isDead() && driver->mPlayer &&
+            driver->mPlayer->mInUse && !driver->mPlayer->mWastedOrBusted && !car->IsDespawning())
+            return true;
+        if (open && inside(s))
+            return true;
+    }
+    if (open)
+    {
+        for (Ped* ped = gPedPool->mPool.mpPrev; ped; ped = ped->mpNext)
+        {
+            Sprite* s = ped->mGameObject ? ped->mGameObject->mSpritePtr : nullptr;
+            if (s && s->mZpos >= Fix16(1.25f) && s->mZpos <= Fix16(2.75f) && inside(s))
+                return true;
+        }
+    }
+    return false;
+}
+
+void SetGarageOpen(int i, bool open, const char* side)
+{
+    Door& door = gDoor_4D4->mDoors[i];
+    if (open == door.IsOpen())
+        return;
+
+    if (open)
+    {
+        door.Open();
+        door.mCloseTimer = door.mCloseDelay;
+    }
+    else
+    {
+        door.mbClosing = true;
+        door.CloseDoors();
+        door.mPlayOpenSound = false;
+        // Queue the native close sound for the next simulation tick.
+        door.mCloseTimer = 1;
+    }
+    printf("gw garage: %s %s %s\n", side, kGarages[i].name, open ? "open" : "closed");
+}
+}
+
+bool net::engine::DeliveryGaragesActive()
+{
+    return gDeliveryDoorsReady && GangWarfareEnabled() && gDoor_4D4 && gDoor_4D4->mCount == 3;
+}
+
+void net::engine::ServiceDeliveryGarages()
+{
+    if (!DeliveryGaragesActive() || !gCar_BC_Pool || !gPedPool || MapChangePending() ||
+        CurrentRound().phase != kPhasePlaying)
+        return;
+    for (int i = 0; i < 3; ++i)
+    {
+        Door& door = gDoor_4D4->mDoors[i];
+        if (GarageOccupied(kGarages[i], door))
+        {
+            SetGarageOpen(i, true, "server");
+            door.mCloseTimer = door.mCloseDelay;
+        }
+        else if (door.IsOpen() && (!door.mCloseTimer || --door.mCloseTimer == 0))
+            SetGarageOpen(i, false, "server");
+    }
+}
+
+int net::engine::GarageDoorMask()
+{
+    int mask = 0;
+    if (DeliveryGaragesActive())
+        for (int i = 0; i < 3; ++i)
+            if (gDoor_4D4->mDoors[i].IsOpen())
+                mask |= 1 << i;
+    return mask;
+}
+
+void net::engine::ApplyGarageDoorMask(int mask)
+{
+    if (DeliveryGaragesActive())
+        for (int i = 0; i < 3; ++i)
+            SetGarageOpen(i, (mask & (1 << i)) != 0, "client");
 }
 #endif
 
@@ -418,7 +640,7 @@ void Game::BootGame()
     gHud_2B00->Init();
     gScriptManager->StartLevelThread(); // script
 #if defined(GTA2_NET_PLAY)
-    SetupDowntownGaragePreview();
+    SetupDowntownGarages();
 #endif
     gGame_0x40->mLocalPlayer->ApplyCheats();
     if (bDo_iain_test)
@@ -705,6 +927,20 @@ void Game::UpdateGame()
 
     gHud_2B00->UpdateHUD();
     gpRng->AdvanceCycle(); // rng
+#if defined(GTA2_NET_PLAY)
+    if (net::engine::DeliveryGaragesActive())
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Door& door = gDoor_4D4->mDoors[i];
+            if (!door.IsOpen() && door.mCloseTimer == 1)
+            {
+                door.mCloseTimer = 0;
+                gObject_5C->NewWithPedRefIdx(0x117, 0x33, door.mX, door.mY, door.mPrimaryDoorData->mZ);
+            }
+        }
+    }
+#endif
     gDoor_4D4->DoorsService();
     PORT_RAND_SERVICE(PortRand::kFireEngines, gFirefighterPool_54->FireEnginesService()); // fire engines
 

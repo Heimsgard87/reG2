@@ -2297,6 +2297,7 @@ if (mConfig.game.gangWarfare &&
     mStarted &&
     !engine::MapChangePending())
 {
+    engine::ServiceDeliveryGarages();
     engine::MaintainGangTestCars();
 
     for (const auto& notice :

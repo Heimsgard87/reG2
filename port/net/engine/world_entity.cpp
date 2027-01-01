@@ -83,6 +83,7 @@ void net::engine::CaptureWorld(Snapshot& out)
         w.f[kWorldItTime + i] = gTagGame.mItTimeSecs[i];
         w.f[kWorldLead + i] = SpawnLead(i);
     }
+    w.f[kWorldGarageDoors] = GarageDoorMask();
     out.entities.push_back(w);
 }
 
@@ -91,6 +92,7 @@ void net::engine::ApplyWorld(const EntityState& w)
     // The game's tick counter: timers are stamps of it (a car's damage, CarPhysics::mDamagedUntilCycle), so a
     // client's own count would put them elsewhere
     gpRng->mRng = w.f[kWorldCycle];
+    ApplyGarageDoorMask(w.f[kWorldGarageDoors]);
     ZoneTurn() = (short)w.f[kWorldZoneTurn];
     Round& r = CurrentRound();
     r.number = w.f[kWorldRound];
