@@ -5488,6 +5488,52 @@ void Ped::CalcApproachPointNearTargetPed()
 
     if (mInternalTargetPed->GetPedVelocity() == kFpZero_678660)
     {
+#if defined(GTA2_NET_PLAY)
+        // Only adjust the idle approach point. Keep the native follow objective,
+        // pathfinding, moving formation and reactions to friendly fire.
+        Ped* leader = mInternalTargetPed;
+        if (net::engine::GangWarfareEnabled() && mInternalObjective == objectives_enum::follow_char_9 &&
+            mPedGroup && mPedGroup->mPedLeader == leader && mGroupIdx < 7 &&
+            mGroupIdx < mPedGroup->mCount34 && mPedGroup->mPedList[mGroupIdx] == this &&
+            leader->is_player() && !is_player() && !bHurtByAttackingLeader &&
+            !mCar && !leader->mCar && mGameObject && leader->mGameObject && gMap_0x370 &&
+            !mBf21C.bLeftVehicle && !leader->mBf21C.bLeftVehicle && !mTargetToEnter && !mInternalTargetObject &&
+            (mInternalTargetX == kFpZero_678660 || mInternalTargetY == kFpZero_678660) &&
+            leader->mPedState1 != ped_state_1::entering_car_3 && leader->mPedState1 != ped_state_1::exiting_car_4 &&
+            leader->get_objective() != objectives_enum::enter_car_as_driver_35 &&
+            mPedState1 != ped_state_1::exiting_car_4 && mCam.z == mMoveTargetZ)
+        {
+            // Three pairs on the wings and a seventh member covering the rear.
+            const int row = 1 + mGroupIdx / 2;
+            const Fix16 back = Fix16(0.1875f) + Fix16(0.375f) * Fix16(row);
+            const Fix16 side = mGroupIdx == 6 ? Fix16(0) : Fix16(0.4375f) * Fix16(mGroupIdx % 2 ? row : -row);
+            const Ang16 facing = leader->mGameObject->get_rotation();
+            Ang16::PolarToCartesian_41FC20(facing, Fix16(1), vec_x, vec_y);
+            const Fix16 x = mMoveTargetX - vec_x * back + vec_y * side;
+            const Fix16 y = mMoveTargetY - vec_y * back - vec_x * side;
+
+            // Keep the original close spacing near walls, ledges and map edges.
+            if (x >= Fix16(1) && x < Fix16(255) && y >= Fix16(1) && y < Fix16(255) &&
+                mMoveTargetX >= Fix16(1) && mMoveTargetX < Fix16(255) &&
+                mMoveTargetY >= Fix16(1) && mMoveTargetY < Fix16(255) &&
+                gMap_0x370->FindGroundZBelowCoord(x, y, mMoveTargetZ) == mMoveTargetZ &&
+                gMap_0x370->IsProbePathClear(kFpQuarter_678484, kFpQuarter_678484, gSpawnJitterScale,
+                                            mMoveTargetX, mMoveTargetY, mMoveTargetZ, x, y, mMoveTargetZ))
+            {
+                mTargetFacingAngle = Fix16::atan2_fixed(mCam.y - mMoveTargetY, mCam.x - mMoveTargetX);
+                mMoveTargetX = x;
+                mMoveTargetY = y;
+                // Settle inside the native slow zone. A slightly larger wake
+                // distance keeps a small nudge from starting another lap.
+                const Fix16 gap = Fix16::Max(Fix16::Abs(x - mCam.x), Fix16::Abs(y - mCam.y));
+                if (gap < kFpThreeSixteenths)
+                    mBf224.bWaitingOnTarget = true;
+                else if (gap >= kFpQuarter_678484)
+                    mBf224.bWaitingOnTarget = false;
+                return;
+            }
+        }
+#endif
         switch (mGroupIdx)
         {
             case 0:
@@ -7048,6 +7094,27 @@ void Ped::UpdateMovementTowardsTarget(Fix16 distance, u8 type)
     switch (type)
     {
         case ped_move_target_type::internal_target_ped_0:
+#if defined(GTA2_NET_PLAY)
+            // Distance was measured to the idle formation slot. Route to the
+            // same point instead of sending the outer wings back to the leader.
+            // Native idle slots stay within half a block on both axes, except
+            // for the hurt reaction. Even the nearest wedge slots exceed that.
+            if (mInternalObjective == objectives_enum::follow_char_9 && sKeepPaceWithTarget &&
+                mPedGroup && mPedGroup->mPedLeader == mInternalTargetPed && mGroupIdx < 7 &&
+                mInternalTargetPed->is_player() && !is_player() && net::engine::GangWarfareEnabled() &&
+                !mCar && !mInternalTargetPed->mCar && !mTargetToEnter && !mInternalTargetObject &&
+                !(static_cast<u32>(mKillerId) == mInternalTargetPed->get_id() && mInternalTargetPed->mBf21C.bAttacking) &&
+                (mInternalTargetX == kFpZero_678660 || mInternalTargetY == kFpZero_678660) &&
+                mInternalTargetPed->GetPedVelocity() == kFpZero_678660 &&
+                (Fix16::Abs(mMoveTargetX - mInternalTargetPed->get_cam_x()) > kFpHalf ||
+                 Fix16::Abs(mMoveTargetY - mInternalTargetPed->get_cam_y()) > kFpHalf))
+            {
+                x = mMoveTargetX;
+                y = mMoveTargetY;
+                z = mMoveTargetZ;
+                break;
+            }
+#endif
             x = mInternalTargetPed->get_cam_x();
             y = mInternalTargetPed->get_cam_y();
             z = mInternalTargetPed->get_cam_z();
