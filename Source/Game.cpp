@@ -69,6 +69,10 @@
 #include "TextureCache.hpp"
 #if defined(GTA2_NET_PLAY)
 #include "port/net/engine/engine.hpp"
+#include "ObjectPool.hpp"
+#include "block_side.hpp"
+#include <cstdio>
+#include <cctype>
 #endif
 #include "sprite.hpp"
 #include "TextTable.hpp"
@@ -313,6 +317,80 @@ EXPORT void InvalidateCachedScreenDimension()
     gCachedScreenDimension = 0;
 }
 
+#if defined(GTA2_NET_PLAY)
+namespace
+{
+bool GarageFileMatches(const char* path, const char* name)
+{
+    if (!path)
+        return false;
+    const char* leaf = path;
+    for (const char* c = path; *c; ++c)
+        if (*c == '/' || *c == '\\')
+            leaf = c + 1;
+    while (*leaf && *name && std::tolower((unsigned char)*leaf) == *name)
+    {
+        ++leaf;
+        ++name;
+    }
+    return !*leaf && !*name;
+}
+
+// Closed placement test only. Register at level start on both peers,
+// before the network world captures its list of mutable door blocks.
+void SetupDowntownGaragePreview()
+{
+    if (!net::engine::GangWarfareEnabled() ||
+        !GarageFileMatches(gGameSession.GetMapName(), "wil-multi.gmp") ||
+        !GarageFileMatches(gGameSession.GetScriptName(), "downtown-6p.scr"))
+        return;
+
+    struct Site { const char* name; u8 x, y; u16 wall; };
+    const Site sites[] = {{"loon", 40, 3, 0xf6a}, {"yaku", 35, 187, 0xdd5}, {"zaib", 192, 63, 0xc6a}};
+    if (!gDoor_4D4 || gDoor_4D4->mCount || gDoorAnimInfo[0].mStartFrame || gDoorAnimInfo[0].mEndFrame ||
+        !gMap_0x370 || !gGtx_0x106C || !gObject_5C || !gObject_2C_Pool || gObject_2C_Pool->PortFree(6) < 6)
+    {
+        printf("gw garage: skipped, door or object pool unavailable or in use\n");
+        return;
+    }
+
+    int freeTiles = 0;
+    for (int i = 992; i <= 1023; ++i)
+        if (!gGtx_0x106C->GetTile(i))
+            ++freeTiles;
+    if (freeTiles < 2)
+    {
+        printf("gw garage: skipped, no tile pair available\n");
+        return;
+    }
+
+    // A bottom-facing double door also replaces the block to its west.
+    // Check every site before changing any tiles on a custom map.
+    for (const Site& site : sites)
+        for (int x = site.x - 1; x <= site.x; ++x)
+        {
+            const auto* wall = gMap_0x370->GetBlock(x, site.y, 2);
+            const auto* floor = gMap_0x370->GetBlock(x, site.y, 1);
+            if (!wall || wall->mBottom != site.wall || wall->mTop || !floor || floor->mSlopeType != FIELD)
+            {
+                printf("gw garage: skipped, unexpected geometry at %d,%d\n", x, (int)site.y);
+                return;
+            }
+        }
+
+    gDoor_4D4->RegisterDoorInfo(128, 135, 2);
+    for (const Site& site : sites)
+    {
+        Door* door = gDoor_4D4->RegisterDoubleDoorNoCheck(0, site.x, site.y, 2, block_side::bottom_4, 1, 0);
+        door->mbAuto = false;
+        door->SetOpenType(door_open_type::none);
+        door->set_close_type(door_close_type::close_never);
+        printf("gw garage: %s closed at (%d,%d,2)\n", site.name, (int)site.x, (int)site.y);
+    }
+}
+}
+#endif
+
 MATCH_FUNC(0x4B8EB0)
 void Game::BootGame()
 {
@@ -339,6 +417,9 @@ void Game::BootGame()
     gMap_0x370->AllocZones();
     gHud_2B00->Init();
     gScriptManager->StartLevelThread(); // script
+#if defined(GTA2_NET_PLAY)
+    SetupDowntownGaragePreview();
+#endif
     gGame_0x40->mLocalPlayer->ApplyCheats();
     if (bDo_iain_test)
     {
