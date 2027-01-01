@@ -104,6 +104,46 @@ std::vector<net::SpawnPlace> OtherPlayers(int slot)
     return others;
 }
 
+// Keep the usual slot block unless someone is nearby. Search only the
+// same restart rectangle and level, preferring space around the nearest player.
+bool ArenaGangBlock(const net::SpawnZone& zone, int slot, int* x, int* y, int* z)
+{
+    MapGround ground;
+    if (!net::SpawnBlock({zone}, 0, slot, ground, x, y, z))
+    {
+        return false;
+    }
+    const auto others = OtherPlayers(slot);
+    auto clearance = [&](int bx, int by) {
+        float best = 16.0f; // four blocks is enough
+        for (const auto& other : others)
+        {
+            const float dx = bx + 0.5f - other.x;
+            const float dy = by + 0.5f - other.y;
+            const float distance = dx * dx + dy * dy;
+            if (distance < best)
+                best = distance;
+        }
+        return best;
+    };
+    float best = clearance(*x, *y);
+    for (int by = zone.y; best < 16.0f && by < zone.y + zone.h; ++by)
+    {
+        for (int bx = zone.x; bx < zone.x + zone.w; ++bx)
+        {
+            const float score = clearance(bx, by);
+            int level = 0;
+            if (score > best && ground.Ground(bx, by, &level) && level == *z)
+            {
+                best = score;
+                *x = bx;
+                *y = by;
+            }
+        }
+    }
+    return true;
+}
+
 // Ped::SpawnCharInZone: the player's block of the restart zone farthest from the other players (net::SafeZone, from
 // <zone> in turn), and of the next ones
 bool StartBlock(Ped* ped, gmp_map_zone* zone, s32* x, s32* y, s32* z)
@@ -113,17 +153,16 @@ bool StartBlock(Ped* ped, gmp_map_zone* zone, s32* x, s32* y, s32* z)
     // Gang Warfare: respect the selected faction restart zone.
     if (net::engine::GangWarfareEnabled() && slot >= 0 && ped && ped->mpGang && zone)
     {
+        const bool arena = slot < 32 && (sArenaBotSpawnSlots & (1u << slot));
         // Relocate the Downtown Loonies restart area.
         if (std::memcmp(ped->mpGang->mName, "loon", 4) == 0 && zone->ContainsPoint(40, 44))
         {
             // Alternative restart area for arena bots only.
-            if (slot < 32 && (sArenaBotSpawnSlots & (1u << slot)))
+            if (arena)
             {
                 int bx = 0, by = 0, bz = 0;
 
-                if (net::SpawnBlock(
-                        {net::SpawnZone {47, 26, 3, 3}},
-                        0, slot, MapGround(), &bx, &by, &bz) &&
+                if (ArenaGangBlock({47, 26, 3, 3}, slot, &bx, &by, &bz) &&
                     bz == 1)
                 {
                     *x = bx;
@@ -145,6 +184,19 @@ bool StartBlock(Ped* ped, gmp_map_zone* zone, s32* x, s32* y, s32* z)
                 *x = bx;
                 *y = by;
                 *z = bz;
+                return true;
+            }
+        }
+        else if (arena)
+        {
+            int bx = 0, by = 0, bz = 0;
+            if (ArenaGangBlock({zone->mX, zone->mY, zone->mW, zone->mH}, slot, &bx, &by, &bz))
+            {
+                *x = bx;
+                *y = by;
+                *z = bz;
+                printf("gang: arena bot %d %.4s restart at (%d,%d,%d)\n",
+                       slot, (const char*)ped->mpGang->mName, bx, by, bz + 1);
                 return true;
             }
         }

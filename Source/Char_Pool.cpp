@@ -27,6 +27,22 @@
 #include "../port/src/rand/owner.hpp" // PortRand::Scope: who a random draw belongs to
 #endif
 
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+static bool TraceGangStreets()
+{
+    static const bool enabled = [] {
+        const char* value = std::getenv("REG2_GW_STREETS");
+        return value && !std::strcmp(value, "1");
+    }();
+    return enabled && net::engine::GangWarfareEnabled();
+}
+#endif
+
 // Defined in Ped.cpp
 EXTERN_GLOBAL(s16, gPedOffscreenDespawnTime);
 EXTERN_GLOBAL(Ang16, gSearchConeHalfAngle);
@@ -172,6 +188,9 @@ EXPORT void __stdcall SpawnPedestrianAt(Fix16 xpos, Fix16 ypos, Fix16 zpos, Ang1
         return;
     }
 #endif
+#if defined(GTA2_NET_PLAY)
+    Gang* streetGang = nullptr;
+#endif
     u8 kind = k_spawn_dummy;
     s16 rng_val = gRng.get_int(1000);
 
@@ -199,6 +218,11 @@ EXPORT void __stdcall SpawnPedestrianAt(Fix16 xpos, Fix16 ypos, Fix16 zpos, Ang1
     {
         // Gang member, limited to 8
         kind = static_cast<u8>(gNumberArmedGangMembers) < 8u ? k_spawn_gang_member : k_spawn_dummy;
+#if defined(GTA2_NET_PLAY)
+        if (kind == k_spawn_dummy && TraceGangStreets())
+            std::printf("GW street: suppressed count=%u at %d,%d\n",
+                        (unsigned)gNumberArmedGangMembers, (int)xpos.ToInt(), (int)ypos.ToInt());
+#endif
     }
     else if (rng_val < static_cast<u16>(pZone->mMuggerRatio) + static_cast<u16>(pZone->mCarthiefRatio) + static_cast<u16>(pZone->mElvisRatio) +
                  static_cast<u16>(pZone->mGangcharRatio) + static_cast<u16>(pZone->mPolicepedRatio))
@@ -279,6 +303,9 @@ EXPORT void __stdcall SpawnPedestrianAt(Fix16 xpos, Fix16 ypos, Fix16 zpos, Ang1
                 if (pMapZone)
                 {
                     Gang* pGang = gGangPool_CA8->FindGangByName(pMapZone->mName);
+#if defined(GTA2_NET_PLAY)
+                    streetGang = pGang;
+#endif
                     if (static_cast<u8>(gNumberArmedGangMembers) < 4u)
                     {
                         ++gNumberArmedGangMembers;
@@ -472,6 +499,17 @@ EXPORT void __stdcall SpawnPedestrianAt(Fix16 xpos, Fix16 ypos, Fix16 zpos, Ang1
             }
         }
 
+#if defined(GTA2_NET_PLAY)
+        if (streetGang && TraceGangStreets() &&
+            (pPed->get_occupation() == ped_ocupation_enum::armed_gang_member_19 ||
+             pPed->get_occupation() == ped_ocupation_enum::dummy))
+        {
+            std::printf("GW street: spawned %.4s armed=%d count=%u at %d,%d\n",
+                        (const char*)streetGang->mName,
+                        (int)(pPed->get_occupation() == ped_ocupation_enum::armed_gang_member_19),
+                        (unsigned)gNumberArmedGangMembers, (int)xpos.ToInt(), (int)ypos.ToInt());
+        }
+#endif
     } // End if
 
     if (static_cast<u16>(sSpawnCounter) > 200u)

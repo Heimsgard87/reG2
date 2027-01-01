@@ -2741,6 +2741,22 @@ static inline PedFlags32 ClearActive(PedFlags32 bf)
     return bf;
 }
 
+// Fleet passengers use the armed street occupation but were never counted
+// by SpawnPedestrianAt. Check registration before ForgetFleetCrew erases it.
+static void ReleaseStreetGangSlot(Ped* ped)
+{
+#if defined(GTA2_NET_PLAY)
+    if (net::engine::GangWarfareEnabled() &&
+        (!gNumberArmedGangMembers || net::engine::gangwarfare::FleetCrewFaction(ped) >= 0))
+    {
+        return;
+    }
+#else
+    (void)ped;
+#endif
+    --gNumberArmedGangMembers;
+}
+
 MATCH_FUNC(0x45eb60)
 void Ped::Deallocate()
 {
@@ -2750,9 +2766,6 @@ void Ped::Deallocate()
     {
         return;
     }
-#endif
-#if defined(GTA2_NET_PLAY)
-    net::engine::gangwarfare::ForgetFleetCrew(this);
 #endif
     switch (mOccupation)
     {
@@ -2772,7 +2785,7 @@ void Ped::Deallocate()
             --gNumberWalkingCopsSpawned;
             break;
         case ped_ocupation_enum::armed_gang_member_19:
-            --gNumberArmedGangMembers;
+            ReleaseStreetGangSlot(this);
             break;
         case ped_ocupation_enum::bus_customer_8:
             if (--gNumberBusCustomers < 0)
@@ -2783,6 +2796,9 @@ void Ped::Deallocate()
         default:
             break;
     }
+#if defined(GTA2_NET_PLAY)
+    net::engine::gangwarfare::ForgetFleetCrew(this);
+#endif
     if (mId)
     {
         if (mSelectedWeapon)
@@ -4316,7 +4332,7 @@ bool Ped::StateMachineTick()
             this->mElectrocutionThreshold = 100;
             if (this->mOccupation == ped_ocupation_enum::armed_gang_member_19 && this->mPedState1 == ped_state_1::dead_9)
             {
-                --gNumberArmedGangMembers;
+                ReleaseStreetGangSlot(this);
                 this->mOccupation = ped_ocupation_enum::dummy;
             }
             if (this->mGameObject)

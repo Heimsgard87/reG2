@@ -18,6 +18,7 @@
 #include "rng.hpp"
 #include "block_face.hpp"
 #if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
 #include "port/net/engine/gangwarfare/missions.hpp"
 #endif
 
@@ -3048,6 +3049,22 @@ void CarAI::UpdateStateMachine()
                 break;
         }
     }
+
+#if defined(GTA2_NET_PLAY)
+    // A replicated target can still reference a car after its sprite is gone.
+    // Resolve this before any manoeuvre offsets the pursuer's sprite. State 0
+    // uses UpdateChase's ped coordinates and initializes both distance and angle.
+    if (pChase && pChase->mTaskType != car_task_type::goto_position_1 &&
+        (!sCurrCarAITargetCar || !sCurrCarAITargetCar->mCarSprite) &&
+        net::engine::GangWarfareEnabled())
+    {
+        sCurrCarAITargetCar = NULL; // per-update cache only, never edit the target ped
+        if (pChase->mChaseState != car_chase_state::target_stopped_15)
+        {
+            pChase->mChaseState = car_chase_state::follow_behind_0;
+        }
+    }
+#endif
 
     // Saved so the target offsets applied below can be undone
     Fix16 savedTargetX = gCurrCarAI_TargetX;

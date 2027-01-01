@@ -3,6 +3,7 @@
 // it has acknowledged.
 #include "server.hpp"
 #include "env.hpp"
+#include "gw_timing.hpp"
 #include "../core/crc32.hpp"
 #include "../maps.hpp"
 #include <algorithm>
@@ -1229,6 +1230,14 @@ void net::Server::SetNextInputs(const Snapshot& world)
         {
             const bool idle = next >= Env().botIdleFrom && next < Env().botIdleTo;
             s.buttons = mStarted && !idle ? mArena.Buttons((int)i) : 0;
+            if (mStarted && !idle && mConfig.game.gangWarfare && s.used && s.gangDeployed &&
+                i < mConfig.arena.size() && mConfig.arena[i] == "hunter" &&
+                engine::CurrentRound().phase == kPhasePlaying &&
+                engine::gangwarfare::WaitForHunterCrew((int)i, mTick, mConfig.game.tickMs,
+                                                      (s.buttons & (kBtnEnterExit | kBtnAttack)) != 0))
+            {
+                s.buttons = kBtnJump; // native handbrake while seated
+            }
         }
         else if (s.used)
         {
@@ -2288,6 +2297,8 @@ s.missionPhoneWasNearby = missionNearby;
 }
 void net::Server::Frame()
 {
+    static std::chrono::steady_clock::time_point previousEnd;
+    GwTiming timing("server", mTick + 1, mTick, previousEnd);
     mTick++; // the tick that just ran
     engine::KeepMapChange(mTick);
     if (engine::GameGeneration() != mGeneration)
@@ -2298,6 +2309,7 @@ void net::Server::Frame()
     StartGameOnce();
     MaintainGangFactions();
     PollTransport();
+    timing.Mark("poll");
     RecallArenaBots();
     BalanceGangBots();
     mProbe.Tests(mTick, (int)mSlots.size());
@@ -2341,8 +2353,10 @@ if (mConfig.game.gangWarfare &&
 }
 
 RunGangRecruitment();
+    timing.Mark("gang");
 Snapshot world;
 engine::Capture(world);
+    timing.Mark("capture");
     world.tick = mTick;
     if (mConfig.game.gangWarfare &&
         mStarted &&
@@ -2356,7 +2370,9 @@ engine::Capture(world);
     }
     mProbe.Captured(mTick, world);
     CheckWorld(world);
+    timing.Mark("world");
     SetNextInputs(world);
+    timing.Mark("arena-inputs");
     RunRounds(world);
     if (mConfig.endTick && mTick >= mConfig.endTick)
     {
@@ -2391,6 +2407,7 @@ engine::Capture(world);
         SendPings();
     }
     mTransport->Flush();
+    timing.Mark("rounds-send");
     if (mConfig.game.gangWarfare && mTick % 60 == 0)
     {
         static const bool traceTraffic = getenv("GW_TRAFFIC_TRACE") && !strcmp(getenv("GW_TRAFFIC_TRACE"), "1");

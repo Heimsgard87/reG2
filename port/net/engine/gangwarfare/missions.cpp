@@ -251,13 +251,13 @@ bool AssignEscapeDestination(Ped* driver, Car* car)
 
         printf(
             "gang mission: target %d driving from "
-            "(%d,%d) towards (%d,%d,%d)\n",
+            "(%d,%d) towards (%d,%d,%d) state %d/%d\n",
             car->mCarId,
             cx,
             cy,
             x,
             y,
-            z);
+            z, (int)driver->mPedState1, (int)driver->mPedState2);
 
         return true;
     }
@@ -332,8 +332,8 @@ void UpdateContractDriver(
             Fix16::Max(contract.cruiseRunSpeed, Fix16(1));
 
         printf(
-            "gang mission: target %d alerted\n",
-            contract.carId);
+            "gang mission: target %d alerted, cruise state %d/%d\n",
+            contract.carId, (int)driver->mPedState1, (int)driver->mPedState2);
 
         AssignEscapeDestination(driver, car);
 
@@ -815,6 +815,9 @@ std::string StartContract(int slot, bool* accepted, ContractKind kind)
     driver->mGraphicType = ped_graphic_type::character_1;
     driver->set_health(100);
     driver->SpawnPedInCar(car);
+    // SpawnPedInCar sets state 1 only. Resolve the fresh ped's empty
+    // internal objective once, now that it owns a car (native drive mode).
+    driver->SetStatesForObjective(false);
 
     contract.kind = kind;
     contract.drop = drop;

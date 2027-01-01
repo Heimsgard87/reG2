@@ -2,6 +2,7 @@
 // (repeating the last few commands), and puts the server's snapshots into its game.
 #include "client.hpp"
 #include "env.hpp"
+#include "gw_timing.hpp"
 #include "../maps.hpp"
 #include <algorithm>
 #include <ctype.h>
@@ -1692,6 +1693,8 @@ void net::Client::AfterTick()
 
 void net::Client::Step()
 {
+    static std::chrono::steady_clock::time_point previousEnd;
+    GwTiming timing("client", mFrame + 1, mTick, previousEnd);
     mFrame++;
     engine::KeepMapChange(mTick);
     if (engine::GameGeneration() != mGeneration)
@@ -1709,6 +1712,7 @@ void net::Client::Step()
         _Exit(0); // not exit: its destructors ran under the audio and GL threads still going (freed memory read on Linux)
     }
     const uint32_t local = ChooseInput(recordedInput);
+    timing.Mark("poll-input");
     if (mRecorder)
     {
         mRecorder->Frame(mFrame, mRtt, local, events);
@@ -1731,6 +1735,7 @@ void net::Client::Step()
         RecordTick();
     }
     HandleEvents(events);
+    timing.Mark("save-events");
     if (!mReplay)
     {
         ShowStatus();
@@ -1752,6 +1757,7 @@ void net::Client::Step()
     if (mNewSnapshot)
     {
         TakeSnapshot();
+        timing.Mark("snapshot");
         AnnounceRound();
     }
     if (mSynced && mSyncFrame && mFrame == mSyncFrame + 90)
@@ -1767,6 +1773,7 @@ void net::Client::Step()
     engine::SetTickMs(mTickMs); // every frame: a restore brings back the game's tick length too
     engine::SetPaceUs(mReplay ? 0 : PacedTickUs()); // the server's tick length in the game, only the wait paced
     SetNextInputs(local);
+    timing.Mark("inputs");
     if (mSynced)
     {
         SendCommands();

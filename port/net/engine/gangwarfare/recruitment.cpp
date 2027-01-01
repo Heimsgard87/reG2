@@ -14,6 +14,7 @@
 #include "Source/Car.hpp"
 #include "Source/map_0x370.hpp"
 #include <string.h>
+#include <stdlib.h>
 #include "Gang.hpp"
 #include "Object_5C.hpp"
 #include "Source/SpriteGrid.hpp"
@@ -25,8 +26,21 @@ constexpr int kGangStreetLimit = 3;
 constexpr int kGangCoinLimit = 4;
 constexpr int kGangFollowerLimit = kGangStreetLimit + kGangCoinLimit;
 
+struct Boarding
+{
+    int carId = -1;
+    unsigned start = 0;
+    bool waiting = false;
+    int damage = 0;
+    int health = 0;
+};
+
 struct HunterCrew
 {
+    Boarding boarding;
+    int lastCar = -1;
+    int lastAboard = 0;
+    bool entering = false;
     unsigned lives = 0;
     bool attempted = false;
     bool deployed = false;
@@ -185,11 +199,104 @@ void net::engine::gangwarfare::ReleaseHunterCrew(int slot, bool leaving)
             leader->mPedGroup->DisbandGroup();
         }
     }
+    crew.boarding = {};
     crew.deployed = false;
     if (leaving)
     {
         crew = {};
     }
+}
+
+namespace
+{
+bool WithinBoardingRange(Ped* ped, Car* car, float radius)
+{
+    Sprite* sprite = net::engine::PedSprite(ped);
+    if (!sprite)
+        return false;
+    const float dx = (sprite->mXy.x - car->mCarSprite->mXy.x).ToFloat();
+    const float dy = (sprite->mXy.y - car->mCarSprite->mXy.y).ToFloat();
+    const float dz = (sprite->mZpos - car->mCarSprite->mZpos).ToFloat();
+    return dx * dx + dy * dy <= radius * radius && dz * dz <= 1.0f;
+}
+
+bool NeedsPickup(Ped* leader, Car* car)
+{
+    using namespace net::engine;
+    PedGroup* group = leader->mPedGroup;
+    if (!group || group->mPedLeader != leader || !leader->mpGang || !car->mCarSprite ||
+        car->mExploderTimer || car->mDamageLevel >= 3 || FireLevel(car->mDamage) ||
+        IsWrecked(car) || car->GetVelocity() > Fix16(0x147, 0))
+        return false;
+
+    int free = car->GetMaxPassengers();
+    for (PedListNode* n = car->mPassengersList.mpFirstPed; n; n = n->mpNext)
+        if (n->mCharPed && n->mCharPed != leader)
+            --free;
+    if (free <= 0)
+        return false;
+
+    bool nearby = false;
+    for (int i = 0; i < group->mCount34; ++i)
+    {
+        Ped* p = group->mPedList[i];
+        if (p && p != leader && !p->isDead() && p->get_health() > 0 && !p->IsOnFire() &&
+            (!p->mCar || (p->mCar == car && !IsPassengerOf(p, car))) &&
+            WithinBoardingRange(p, car, 6.0f))
+            nearby = true;
+    }
+    if (!nearby || !gPedPool)
+        return false;
+
+    // Include mounted rivals. FleetFootThreat deliberately ignores those.
+    for (Ped* p = gPedPool->mPool.mpPrev; p; p = p->mpNext)
+    {
+        if (p == leader || p->isDead() || p->get_health() <= 0 || p->mPedGroup == group)
+            continue;
+        if (p->mpGang == leader->mpGang || (!p->is_player() && (!p->mpGang || !p->mpGang->mUsed)))
+            continue;
+        if (WithinBoardingRange(p, car, 8.0f))
+            return false;
+    }
+    return true;
+}
+} // namespace
+
+// Called once per Hunter input. The first seated tick is the only chance
+// to start a wait. Danger, a full car or a departure ends it for this ride.
+bool net::engine::gangwarfare::WaitForHunterCrew(int slot, unsigned tick, unsigned tickMs, bool leaving)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS)
+        return false;
+    Boarding& b = gHunterCrews[slot].boarding;
+    Ped* leader = InGamePed(slot);
+    Car* car = leader ? leader->mCar : nullptr;
+    if (!car || car->mDriver != leader || leader->isDead() || GetPlayer(slot)->mWastedOrBusted)
+    {
+        b = {};
+        return false;
+    }
+    if (b.carId != (int)car->mCarId)
+    {
+        if (leader->mPedState1 != ped_state_1::in_car_10 || InCarTransition(leader))
+            return false;
+        b = {(int)car->mCarId, tick, true, (int)car->mDamage, (int)leader->get_health()};
+    }
+    if (!b.waiting)
+        return false;
+    const unsigned elapsed = tick - b.start;
+    b.waiting = !leaving && !InCarTransition(leader) && !leader->IsOnFire() &&
+                elapsed < 3000u / (tickMs ? tickMs : 33u) &&
+                car->mDamage <= b.damage && leader->get_health() >= b.health &&
+                NeedsPickup(leader, car);
+    static const bool trace = [] {
+        const char* value = getenv("REG2_GW_HUNTER_CARS");
+        return value && !strcmp(value, "1");
+    }();
+    if (trace && ((!elapsed && b.waiting) || (elapsed && !b.waiting)))
+        printf("GW pickup: slot=%d car=%d %s ticks=%u\n", slot, b.carId,
+               b.waiting ? "wait" : "go", elapsed);
+    return b.waiting;
 }
 
 void net::engine::gangwarfare::UpdateHunterCrew(int slot, const char* gangName)
@@ -204,9 +311,42 @@ void net::engine::gangwarfare::UpdateHunterCrew(int slot, const char* gangName)
     if (player->mWastedOrBusted || leader->isDead())
     {
         // Native death handling owns the group. Only rearm the next spawn.
+        crew.boarding = {};
+        crew.lastCar = -1;
+        crew.lastAboard = 0;
+        crew.entering = false;
         crew.attempted = false;
         crew.deployed = false;
         return;
+    }
+    static const bool trace = [] {
+        const char* value = getenv("REG2_GW_HUNTER_CARS");
+        return value && !strcmp(value, "1");
+    }();
+    if (trace)
+    {
+        Car* car = leader->mCar;
+        const int driving = car && car->mDriver == leader ? (int)car->mCarId : -1;
+        const bool entering = driving < 0 && leader->mPedState1 == ped_state_1::entering_car_3;
+        int aboard = 0;
+        PedGroup* group = leader->mPedGroup;
+        if (driving >= 0 && group && group->mPedLeader == leader)
+        {
+            for (int i = 0; i < group->mCount34; ++i)
+            {
+                Ped* member = group->mPedList[i];
+                if (member && !member->isDead() && member->mCar == car && IsPassengerOf(member, car))
+                    ++aboard;
+            }
+        }
+        if (crew.lastCar != driving || crew.lastAboard != aboard || crew.entering != entering)
+        {
+            printf("GW Hunter car: slot=%d entering=%d driverCar=%d guardsAboard=%d\n",
+                   slot, (int)entering, driving, aboard);
+            crew.lastCar = driving;
+            crew.lastAboard = aboard;
+            crew.entering = entering;
+        }
     }
     if (crew.attempted || !leader->mpGang || memcmp(leader->mpGang->mName, gangName, 4) != 0)
     {

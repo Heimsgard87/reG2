@@ -16,6 +16,7 @@
 #include "Source/sprite.hpp"
 #include <algorithm>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <set>
 #include <unordered_map>
@@ -64,12 +65,46 @@ struct KeptCorpse
 std::unordered_map<const Ped*, KeptCorpse> gKeptCorpses;
 const s32 kCorpseWaitTicks = 30;
 
+// Client-only observation. Resimulation can repeat a cycle and entity.
+void TraceCorpse(const char* event, Ped* ped, const EntityState* e)
+{
+    static const bool enabled = [] {
+        const char* value = getenv("REG2_GW_CORPSES");
+        return value && !strcmp(value, "1");
+    }();
+    if (!enabled || !GangWarfareEnabled() || !ped)
+        return;
+    Sprite* sprite = CharSprite(ped);
+    if (!sprite)
+        return;
+    printf("GW corpse: %s cycle=%d net=%u local=%d dead=%d remap=%u xyz=%.2f,%.2f,%.2f char=%d sprite=%d palette=%d\n",
+           event, (int)gpRng->get_cur_rng(), e ? (unsigned)e->id : 0u, (int)ped->mId,
+           (int)ped->isDead(), (unsigned)(u8)ped->mRemap,
+           sprite->mXy.x.ToFloat(), sprite->mXy.y.ToFloat(), sprite->mZpos.ToFloat(),
+           ped->mGameObject ? (int)ped->mGameObject->mRemap : -1, (int)sprite->mRemap, (int)sprite->mPaletteType);
+    if (e && !strcmp(event, "before-jump"))
+        printf("GW corpse: destination net=%u xyz=%.2f,%.2f,%.2f\n", (unsigned)e->id,
+               e->f[kPedX] / 16384.0, e->f[kPedY] / 16384.0, e->f[kPedZ] / 16384.0);
+}
+
 // A live ped (never a stale key's) kept as a corpse here less than kCorpseWaitTicks ago
 bool NewKeptCorpse(const Ped* p)
 {
     auto it = gKeptCorpses.find(p);
     const s32 age = it != gKeptCorpses.end() ? gpRng->get_cur_rng() - it->second.cycle : -1;
     return age >= 0 && age < kCorpseWaitTicks && it->second.id == p->mId && p->isDead();
+}
+
+// A player's death and the server's can be a few ticks apart. Allow
+// half a block only during that handoff, with matching palette and floor.
+bool HandoffNear(const Sprite* s, const EntityState& e)
+{
+    constexpr int radius = 8192;
+    const int dz = s->mZpos.mValue - e.f[kPedZ];
+    if (dz < -kAdoptRadius || dz > kAdoptRadius || !Near(s, e.f[kPedX], e.f[kPedY], radius))
+        return false;
+    const int dx = s->mXy.x.mValue - e.f[kPedX], dy = s->mXy.y.mValue - e.f[kPedY];
+    return dx * dx + dy * dy <= radius * radius;
 }
 
 // A player's corpse here that the server already kept at its respawn (the two countdowns end a few ticks apart)
@@ -80,7 +115,9 @@ bool CorpseStillPlayers(const EntityState& e)
         Player* player = GetPlayer(i);
         Ped* aux = player && player->mInUse ? player->mAuxPed : NULL;
         Sprite* s = aux ? CharSprite(aux) : NULL;
-        if (s && aux->isDead() && (u8)aux->mRemap == (u8)e.f[kPedRemap] && Near(s, e.f[kPedX], e.f[kPedY], kAdoptRadius))
+        if (s && aux->isDead() && (u8)aux->mRemap == (u8)e.f[kPedRemap] &&
+            (Near(s, e.f[kPedX], e.f[kPedY], kAdoptRadius) ||
+             (GangWarfareEnabled() && !aux->mCar && HandoffNear(s, e))))
         {
             return true;
         }
@@ -427,8 +464,37 @@ Ped* MapPed(Pass& a, const EntityState& e, Car* serverCar)
                 p->isDead() == PedDeadThere(e) && Near(s, e.f[kPedX], e.f[kPedY], kAdoptRadius))
             {
                 ped = p;
-                gCorpsesAdopted += NewKeptCorpse(p);
+                if (NewKeptCorpse(p))
+                {
+                    ++gCorpsesAdopted;
+                    TraceCorpse("adopt", p, &e);
+                }
                 break;
+            }
+        }
+        // Keep ordinary adoption first. Only reuse a unique, fresh player
+        // corpse. Never expand the matching range for street peds or cars.
+        if (!ped && GangWarfareEnabled() && PedDeadThere(e))
+        {
+            for (Ped* candidate : a.livePeds)
+            {
+                if (a.mapped.count(candidate) || candidate->mCar || !candidate->IsActive() ||
+                    (u8)candidate->mRemap != (u8)e.f[kPedRemap] || !NewKeptCorpse(candidate))
+                    continue;
+                Sprite* body = CharSprite(candidate);
+                if (!body || !HandoffNear(body, e))
+                    continue;
+                if (ped)
+                {
+                    ped = nullptr; // ambiguous
+                    break;
+                }
+                ped = candidate;
+            }
+            if (ped)
+            {
+                ++gCorpsesAdopted;
+                TraceCorpse("handoff", ped, &e);
             }
         }
         if (!ped && PedDeadThere(e) && CorpseStillPlayers(e))
@@ -439,6 +505,8 @@ Ped* MapPed(Pass& a, const EntityState& e, Car* serverCar)
         if (!ped && RoomForPed())
         {
             ped = gPedManager->SpawnPedAt(Raw(e.f[kPedX]), Raw(e.f[kPedY]), Raw(e.f[kPedZ]), (u8)e.f[kPedRemap], Angle(e.f[kPedRot]));
+            if (PedDeadThere(e))
+                TraceCorpse("new-for-dead", ped, &e);
         }
     }
     if (ped && !gPeds.count(e.id))
@@ -513,8 +581,16 @@ void ApplyPed(Pass& a, const EntityState& e)
     }
     else if (ShownDeathAge(ped) < 0) // shown dead here, it lies where it fell until the server's death
     {
+        if (ped->isDead() && PedDeadThere(e) && GangWarfareEnabled())
+        {
+            Sprite* body = CharSprite(ped);
+            if (body && !Near(body, e.f[kPedX], e.f[kPedY], 2 << 14))
+                TraceCorpse("before-jump", ped, &e);
+        }
         MovePed(ped, Raw(e.f[kPedX]), Raw(e.f[kPedY]), Raw(e.f[kPedZ]), Angle(e.f[kPedRot]));
     }
+    if (PedDeadThere(e) && !ped->isDead())
+        TraceCorpse("apply-death", ped, &e);
     if (!ApplyPedState(ped, e))
     {
         // A corpse of this game's own (a death predicted that the server didn't have): it goes, and the next snapshot
@@ -855,6 +931,7 @@ void net::engine::CorpseKept(Ped* p)
         it = age < 0 || age >= kCorpseWaitTicks ? gKeptCorpses.erase(it) : ++it;
     }
     gKeptCorpses[p] = KeptCorpse{p->mId, now};
+    TraceCorpse("keep", p, nullptr);
     gCorpsesKept++;
 }
 

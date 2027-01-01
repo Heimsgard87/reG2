@@ -1296,7 +1296,11 @@ class HunterBot : public DecidingBot
         mCommit.See(v);
         // On foot with someone within 8 blocks lately: 5 s more on foot before a car (it walked off and came back)
         mNearAt = !v.car && enemy <= 8 ? v.frame : mNearAt;
-        mDriving = v.car != 0 || (car < 10 && enemy > 8 && v.frame - mNearAt > 150 && mCommit.Settled(v) && !mFoot.WantsWeapon(v));
+        // Gang Warfare: an armed Hunter can take a nearby reachable car
+        // even if it remembers a better weapon across the neighbourhood.
+        const bool clear = car < 10 && enemy > 8 && v.frame - mNearAt > 150 && mCommit.Settled(v);
+        mDriving = v.car != 0 || (clear && (!mFoot.WantsWeapon(v) ||
+                    (v.gangWarfare && v.guns > 0 && mCar.CarDistance(v) < 6.0f)));
         // Both see every tick, so their timers and stuck checks stay right whichever decides
         const uint32_t foot = mFoot.Think(v), drive = mCar.Think(v);
         return mDriving && !mFoot.Dodging(v) ? drive : foot;
