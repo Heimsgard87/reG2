@@ -15,6 +15,7 @@
 #include "Source/map_0x370.hpp"
 #include <string.h>
 #include "Gang.hpp"
+#include "Object_5C.hpp"
 #include "Source/SpriteGrid.hpp"
 #include "Source/Fix16_Rect.hpp"
 
@@ -23,6 +24,15 @@ namespace
 constexpr int kGangStreetLimit = 3;
 constexpr int kGangCoinLimit = 4;
 constexpr int kGangFollowerLimit = kGangStreetLimit + kGangCoinLimit;
+
+struct HunterCrew
+{
+    unsigned lives = 0;
+    bool attempted = false;
+    bool deployed = false;
+};
+
+HunterCrew gHunterCrews[MAX_PLAYERS] = {};
 
 struct GangCoinRoster
 {
@@ -149,10 +159,107 @@ bool GangRecruitSpawnClear(Fix16 x, Fix16 y, Fix16 z)
 
 void net::engine::gangwarfare::ResetGangRecruitmentRosters()
 {
+    for (HunterCrew& crew : gHunterCrews)
+    {
+        crew = {};
+    }
     for (GangCoinRoster& roster : gGangCoinRosters)
     {
         roster = {};
     }
+}
+
+// A slot can change teams mid-life or be handed to a human.
+void net::engine::gangwarfare::ReleaseHunterCrew(int slot, bool leaving)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS)
+    {
+        return;
+    }
+    HunterCrew& crew = gHunterCrews[slot];
+    if (crew.deployed && SlotInGame(slot))
+    {
+        Ped* leader = GetPlayer(slot)->mPlayerPed;
+        if (leader->mPedGroup && leader->mPedGroup->mPedLeader == leader)
+        {
+            leader->mPedGroup->DisbandGroup();
+        }
+    }
+    crew.deployed = false;
+    if (leaving)
+    {
+        crew = {};
+    }
+}
+
+void net::engine::gangwarfare::UpdateHunterCrew(int slot, const char* gangName)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS || !SlotInGame(slot) || !gangName)
+    {
+        return;
+    }
+    HunterCrew& crew = gHunterCrews[slot];
+    Player* player = GetPlayer(slot);
+    Ped* leader = player->mPlayerPed;
+    if (player->mWastedOrBusted || leader->isDead())
+    {
+        // Native death handling owns the group. Only rearm the next spawn.
+        crew.attempted = false;
+        crew.deployed = false;
+        return;
+    }
+    if (crew.attempted || !leader->mpGang || memcmp(leader->mpGang->mName, gangName, 4) != 0)
+    {
+        return;
+    }
+
+    // Alternate lives, staggered by slot. Never replenish casualties mid-fight.
+    crew.attempted = true;
+    if (((crew.lives++ + slot) & 1u) || leader->mCar || InCarTransition(leader) ||
+        !leader->mGameObject || !gPedManager || !gObject_5C || !gObject_5C->mCollisionProbeSprite ||
+        GangGeneratorsRemaining(gangName) == 0 ||
+        (leader->mPedGroup && (leader->mPedGroup->mPedLeader != leader || leader->mPedGroup->mCount34)))
+    {
+        return;
+    }
+
+    const Fix16 cx = leader->get_cam_x(), cy = leader->get_cam_y(), z = leader->get_cam_z();
+    const Fix16 quarter = Fix16(1) / Fix16(4);
+    const int offsets[][2] = {{-3,0}, {3,0}, {0,-3}, {0,3}, {-2,-2}, {2,2}, {-2,2}, {2,-2}};
+    int count = 0;
+    for (const auto& offset : offsets)
+    {
+        const Fix16 x = cx + Fix16(offset[0]) * quarter;
+        const Fix16 y = cy + Fix16(offset[1]) * quarter;
+        if (x < Fix16(1) || y < Fix16(1) || x >= Fix16(255) || y >= Fix16(255) ||
+            !GangRecruitSpawnClear(x, y, z) ||
+            !gMap_0x370->IsProbePathClear(quarter, quarter, Fix16(256, 0), cx, cy, z, x, y, z))
+        {
+            continue;
+        }
+        const bool newGroup = !leader->mPedGroup;
+        if (!PortRoomForPeds(1, true, "a Hunter follower") || !EnsureRecruitmentGroup(leader))
+        {
+            break;
+        }
+        Ped* recruit = gPedManager->SpawnPedAt(x, y, z, (u8)leader->mRemap, Ang16(0));
+        if (!recruit)
+        {
+            if (newGroup)
+            {
+                leader->mPedGroup->ClearGroupData();
+            }
+            break;
+        }
+        leader->mPedGroup->add_ped_to_end_of_list(recruit);
+        recruit->SetupFollower(leader, count ? weapon_type::smg : weapon_type::shotgun);
+        crew.deployed = true;
+        if (++count == 2)
+        {
+            break;
+        }
+    }
+    printf("gang: Hunter slot %d %.4s life %u followers %d\n", slot, gangName, crew.lives, count);
 }
 
 std::string net::engine::gangwarfare::RecruitFromCoin(int slot, const downtown::Offer& item)

@@ -17,6 +17,7 @@
 #include "../engine/gangwarfare/missions.hpp"
 #include "../engine/gangwarfare/mission_phones.hpp"
 #include "../engine/gangwarfare/shops.hpp"
+#include "../engine/gangwarfare/recruitment.hpp"
 
 namespace
 {
@@ -376,6 +377,11 @@ void net::Server::MakeRoom(int slot)
         engine::SetArenaBotSpawnSlot(slot, false);
     if (s.peer == kArenaPeer)
     {
+        if (mStarted && mConfig.game.gangWarfare && !engine::MapChangePending() &&
+            (size_t)slot < mConfig.arena.size() && mConfig.arena[slot] == "hunter")
+        {
+            engine::gangwarfare::ReleaseHunterCrew(slot, true);
+        }
         mArena.Bench(slot, true);
     }
     else
@@ -1938,6 +1944,10 @@ void net::Server::BalanceGangBots()
                 if (engine::SetPlayerFaction(i, target.remap, target.engineName))
                 {
                     printf("gang: balance slot %d from %s to %s\n", i, bot.gangAffiliation.c_str(), target.engineName);
+                    if ((size_t)i < mConfig.arena.size() && mConfig.arena[i] == "hunter")
+                    {
+                        engine::gangwarfare::ReleaseHunterCrew(i, false);
+                    }
                     bot.gangAffiliation = target.name;
                     bot.gangDeployed = true;
                     return;
@@ -2184,6 +2194,16 @@ void net::Server::RunGangRecruitment()
                 !engine::MapChangePending() &&
                 engine::CurrentRound().phase == kPhasePlaying &&
                 s.used;
+
+        if (servicesAllowed && s.gangDeployed && s.peer == kArenaPeer &&
+            i < mConfig.arena.size() && mConfig.arena[i] == "hunter")
+        {
+            const GangChoice* choice = FindGangChoice(s.gangAffiliation);
+            if (choice && choice->engineName)
+            {
+                engine::gangwarfare::UpdateHunterCrew((int)i, choice->engineName);
+            }
+        }
 
         const std::string purchase = engine::gangwarfare::VisitShop(
             (int)i, servicesAllowed && s.peer != kArenaPeer && !s.bot && s.gangDeployed, s.gangAffiliation);
