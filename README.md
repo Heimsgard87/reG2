@@ -4,21 +4,23 @@
 
 # reG2 — Gang Warfare
 
-## Playtest Alpha 0.2.2 — Downtown
+## Playtest Alpha 0.2.3 — Downtown
 
-**Bring a crew, hunt a getaway car or pick a fight with a rival patrol.**
+**Chase down a getaway car, steal it and bring it home with a rival patrol on your tail.**
 
-Use the matching Gang Warfare **0.2.2** client and server packages from
+Use the matching Gang Warfare **0.2.3** client and server packages from
 [the fork's releases](https://github.com/Heimsgard87/reG2/releases).
 The upstream downloads farther down this page are for standard reG2.
 Each player and host needs their own GTA2 data.
+Update clients and servers together. Alpha 0.2.3 uses protocol **59** and
+requires matching builds, including in regular multiplayer.
 
 ### What's new
 
-- Buy weapons and hire guards at your gang's base. New players start with a pistol unless the host selects a different kit.
-- Rival patrols roam Downtown. Take down enemy fleet crews for gang points and destroy rival fleet vehicles for bounties.
-- Track faction scores beside the power meters and check the TAB scoreboard for gang emblems.
-- Contract cleanup now handles departing players and round changes. Mission arrows clear as soon as a job ends.
+- **Vehicle Retrieval** pays $15,000 for stealing the marked car and delivering it to your gang.
+- Three Downtown garages have working double doors. The server coordinates the doors and moves the crew onto clear pavement after delivery.
+- Patrols drive more smoothly during pursuits. A surviving passenger can take the wheel when the driver dies.
+- Fleet drivers can abandon burning vehicles. Empty wrecks clear once players are away and the game can safely remove them.
 
 ### Hosting a match with bots
 
@@ -88,15 +90,25 @@ Keep an eye on the power indicators in the HUD. Your gang has three
 generators. If rivals destroy all three, the service phone goes offline until
 power returns.
 
-## Your first contract
+## Choosing a contract
 
-1. Walk up to your gang’s **yellow mission phone** and select an interception job
-   from the phone menu.
-2. Watch the briefing and follow the HUD arrow to the marked vehicle.
-   Get close and the driver may floor it. Even after a crash, the target
-   can get back on the road.
-3. Destroy the vehicle within **three minutes** to earn **$10,000**.
-   Taking out the driver alone won’t complete the job.
+Walk up to your gang’s **yellow mission phone**. Both jobs give you **three minutes**.
+Follow the HUD arrow to the moving target. The driver may try to lose you.
+
+| Job | Objective | Reward |
+| --- | --- | ---: |
+| Interception | Destroy the marked car. Killing the driver alone leaves the job active. | $10,000 |
+| Vehicle Retrieval | Take the wheel of the marked car and bring it back intact. | $15,000 |
+
+### Delivering a stolen car
+
+1. Once you take the wheel, follow the arrow to your gang’s garage. If you get out, the arrow points back to the car.
+2. Approach the doors from the street. The contract holder must drive the marked car. A lookalike or a teammate at the wheel won't open the garage.
+3. Drive all the way in and stop. Keep everyone seated. If the sidewalk is blocked, stay parked while the server looks for room.
+4. You and your passengers appear outside. The car disappears and you get paid. The doors close once the bay and doorway are clear.
+
+If a garage is unavailable at setup, follow the arrow to the HQ road drop and stop there.
+Use `/missionstatus` to check the job or `/missioncancel` to abandon it.
 
 Your gang shares a **two-minute cooldown** starting when the job ends.
 If the full three minutes expire, the earliest retry is five minutes after acceptance.
@@ -173,8 +185,8 @@ Getaway drivers use native road navigation, vehicle handling and recovery.
 Heavy traffic and tight corners can still delay them. When reporting a stuck
 driver, include the build, location, vehicle and what happened before the stop.
 
-See the [development handoff](docs/gang-warfare.md) for implementation notes
-and multiplayer checks. Thanks to the reG2 developers and contributors.
+See the [Alpha 0.2.3 handoff](docs/GW-023-Handoff.md) for the multiplayer checks
+and the [project handoff](docs/gang-warfare.md) for earlier implementation notes. Thanks to the reG2 developers and contributors.
 The original project documentation follows.
 
 ---

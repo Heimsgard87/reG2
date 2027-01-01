@@ -11,7 +11,12 @@ the game.
 - One open UDP port, 27920.
 - Players on the same reG2 release as the server.
 
-## Gang Warfare Alpha 0.2.2 on Downtown
+## Gang Warfare Alpha 0.2.3 on Downtown
+
+Update the server and all clients together. Protocol 59 requires a matching build.
+Use the **Server** archive for your platform. Keep your own GTA2 data.
+The Downtown delivery garages load automatically with `--map downtown-6p --gang-warfare`.
+No separate map download or garage switch is needed.
 
 After setting up your data below, open a terminal in the extracted server
 folder. Keep MAPS empty for these examples. Running the launcher without
@@ -36,13 +41,13 @@ For a six-slot sandbox that you can join alone, use the command for your system.
 ```
 
 For a timed match, replace `--rounds off --timelimit 0 --fraglimit 0` with
-`--timelimit 30 --fraglimit 50`. Use matching Gang Warfare 0.2.2 clients.
+`--timelimit 30 --fraglimit 50`. Use matching Gang Warfare 0.2.3 clients.
 Join at `127.0.0.1:27920` on the host machine or use the host's address
 from another computer.
 
 ## Linux
 
-The package (`reG2-server-linux-x86_64.tar.gz`, for x86_64 with glibc 2.29 or later) holds `reg2-server`, the start
+The package (`reG2-GangWarfare-0.2.3-Server-Linux-x86_64.tar.gz`, for x86_64 with glibc 2.29 or later) holds `reg2-server`, the start
 script with the settings at its top, and `bin/`, the program.
 
 **The data files.** If you already have them, copy the files at the top of your GTA2 `data` folder into a `data`
@@ -79,7 +84,7 @@ rm -r gta2-tmp GTA2INSTALLER.exe
 
 ## Windows
 
-The package (`reG2-server-windows-x64.zip`, for Windows 10 or later) holds `reg2-server.bat`, the start script with
+The package (`reG2-GangWarfare-0.2.3-Server-Windows-x64.zip`, for Windows 10 or later) holds `reg2-server.bat`, the start script with
 the settings at its top, and `reg2-server.exe`, the program.
 
 **The data files.** Install the game (the free release's installer, or the reG2 game's own setup), then copy the files
