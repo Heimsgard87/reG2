@@ -38,12 +38,8 @@ struct Boarding
 struct HunterCrew
 {
     Boarding boarding;
-    int lastCar = -1;
-    int lastAboard = 0;
-    bool entering = false;
     unsigned lives = 0;
     bool attempted = false;
-    bool deployed = false;
 };
 
 HunterCrew gHunterCrews[MAX_PLAYERS] = {};
@@ -171,8 +167,123 @@ bool GangRecruitSpawnClear(Fix16 x, Fix16 y, Fix16 z)
 }
 } // namespace
 
+namespace
+{
+// Match the native group follow distance (larger horizontal axis).
+// Keep IDs only. RemovePed moves the last member into the vacated index.
+struct AwayMember
+{
+    unsigned id = 0;
+    unsigned since = 0;
+};
+struct AwayRoster
+{
+    unsigned tick = 0;
+    unsigned leader = 0;
+    int count = 0;
+    AwayMember members[9] = {};
+};
+AwayRoster gAway[MAX_PLAYERS] = {};
+
+void ReleaseSeparated(PedGroup* group, Ped* member)
+{
+    group->RemovePed(member);
+    member->SetObjective(objectives_enum::no_obj_0);
+    member->SetObjective2(objectives_enum::no_obj_0);
+    member->set_enter_car_as_passenger(0);
+    member->ClearAttacking();
+    member->mBf224.bWaitingOnTarget = false;
+    member->mWaitCounter = 0;
+    // Drop the special group exemption from native offscreen cleanup.
+    // Keep the gang, colours, class and weapon. This ped was never counted
+    // among the ambient armed street spawns.
+    member->set_occupation(ped_ocupation_enum::dummy);
+}
+} // namespace
+
+void net::engine::gangwarfare::MaintainFollowers(int slot, unsigned tick, unsigned tickMs)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS)
+        return;
+    AwayRoster& now = gAway[slot];
+    Player* player = SlotInGame(slot) ? GetPlayer(slot) : nullptr;
+    Ped* leader = player ? player->mPlayerPed : nullptr;
+    PedGroup* group = leader ? leader->mPedGroup : nullptr;
+    if (!leader || player->mWastedOrBusted || leader->isDead() || !group || group->mPedLeader != leader || !group->mCount34)
+    {
+        now = {};
+        gGangCoinRosters[slot] = {};
+        return;
+    }
+    Sprite* origin = PedSprite(leader);
+    if (!origin || group->mCount34 > 9)
+    {
+        now = {};
+        return;
+    }
+
+    const AwayRoster prev = now;
+    now = {};
+    now.tick = tick;
+    now.leader = leader->get_id();
+    const bool continuous = prev.leader == now.leader && tick - prev.tick == 1;
+    constexpr unsigned separationMs = 10000;
+    const unsigned delay = 1 + (separationMs - 1) / (tickMs ? tickMs : 33u);
+    bool removed = false;
+    for (int i = group->mCount34 - 1; i >= 0; --i)
+    {
+        Ped* p = group->mPedList[i];
+        if (!p || p == leader || p->mPedGroup != group || p->get_occupation() != ped_ocupation_enum::special_groups_member ||
+            p->isDead() || p->mStoredPedState1 == ped_state_1::dead_9 || p->get_health() <= 0 ||
+            p->mCar || !p->mGameObject)
+            continue;
+        Sprite* pos = PedSprite(p);
+        if (!pos)
+            continue;
+        const Fix16 gap = Fix16::Max(Fix16::Abs(origin->mXy.x - pos->mXy.x),
+                                     Fix16::Abs(origin->mXy.y - pos->mXy.y));
+        if (gap <= Fix16(16))
+            continue;
+
+        AwayMember away{(unsigned)p->get_id(), tick};
+        for (int j = 0; continuous && j < prev.count; ++j)
+        {
+            if (prev.members[j].id == away.id)
+            {
+                away.since = prev.members[j].since;
+                break;
+            }
+        }
+        // A stale boarding order can last indefinitely. Protect the actual
+        // door animation, not the entire walk towards a departed vehicle.
+        if (tick - away.since < delay || AtCarDoor(p) || p->mBf21C.bLeftVehicle)
+        {
+            now.members[now.count++] = away;
+            continue;
+        }
+
+        ReleaseSeparated(group, p);
+        removed = true;
+        static const bool traceRelease = [] {
+            const char* value = getenv("REG2_GW_FOLLOWERS");
+            return value && !strcmp(value, "1");
+        }();
+        if (traceRelease)
+            printf("GW release: t=%u slot=%d leader=%u id=%u gap=%.2f ticks=%u remaining=%d\n",
+                   tick, slot, now.leader, away.id, gap.ToFloat(), tick - away.since, (int)group->mCount34);
+    }
+    if (removed)
+    {
+        CountGangCoinFollowers(slot, leader);
+        if (!group->mCount34)
+            group->ClearGroupData();
+    }
+}
+
 void net::engine::gangwarfare::ResetGangRecruitmentRosters()
 {
+    for (AwayRoster& roster : gAway)
+        roster = {};
     for (HunterCrew& crew : gHunterCrews)
     {
         crew = {};
@@ -183,28 +294,25 @@ void net::engine::gangwarfare::ResetGangRecruitmentRosters()
     }
 }
 
-// A slot can change teams mid-life or be handed to a human.
-void net::engine::gangwarfare::ReleaseHunterCrew(int slot, bool leaving)
+// A departing player becomes a dummy ped. Detach the squad before that
+// happens. A team change must not give a Hunter another roll this life.
+void net::engine::gangwarfare::ReleaseFollowerCrew(int slot, bool leaving)
 {
     if (slot < 0 || slot >= MAX_PLAYERS)
-    {
         return;
-    }
+
+    gAway[slot] = {};
+    gGangCoinRosters[slot] = {};
     HunterCrew& crew = gHunterCrews[slot];
-    if (crew.deployed && SlotInGame(slot))
-    {
-        Ped* leader = GetPlayer(slot)->mPlayerPed;
-        if (leader->mPedGroup && leader->mPedGroup->mPedLeader == leader)
-        {
-            leader->mPedGroup->DisbandGroup();
-        }
-    }
     crew.boarding = {};
-    crew.deployed = false;
     if (leaving)
-    {
         crew = {};
-    }
+
+    if (MapChangePending() || !SlotInGame(slot))
+        return;
+    Ped* leader = GetPlayer(slot)->mPlayerPed;
+    if (leader->mPedGroup && leader->mPedGroup->mPedLeader == leader)
+        leader->mPedGroup->DisbandGroup();
 }
 
 namespace
@@ -289,13 +397,6 @@ bool net::engine::gangwarfare::WaitForHunterCrew(int slot, unsigned tick, unsign
                 elapsed < 3000u / (tickMs ? tickMs : 33u) &&
                 car->mDamage <= b.damage && leader->get_health() >= b.health &&
                 NeedsPickup(leader, car);
-    static const bool trace = [] {
-        const char* value = getenv("REG2_GW_HUNTER_CARS");
-        return value && !strcmp(value, "1");
-    }();
-    if (trace && ((!elapsed && b.waiting) || (elapsed && !b.waiting)))
-        printf("GW pickup: slot=%d car=%d %s ticks=%u\n", slot, b.carId,
-               b.waiting ? "wait" : "go", elapsed);
     return b.waiting;
 }
 
@@ -312,41 +413,8 @@ void net::engine::gangwarfare::UpdateHunterCrew(int slot, const char* gangName)
     {
         // Native death handling owns the group. Only rearm the next spawn.
         crew.boarding = {};
-        crew.lastCar = -1;
-        crew.lastAboard = 0;
-        crew.entering = false;
         crew.attempted = false;
-        crew.deployed = false;
         return;
-    }
-    static const bool trace = [] {
-        const char* value = getenv("REG2_GW_HUNTER_CARS");
-        return value && !strcmp(value, "1");
-    }();
-    if (trace)
-    {
-        Car* car = leader->mCar;
-        const int driving = car && car->mDriver == leader ? (int)car->mCarId : -1;
-        const bool entering = driving < 0 && leader->mPedState1 == ped_state_1::entering_car_3;
-        int aboard = 0;
-        PedGroup* group = leader->mPedGroup;
-        if (driving >= 0 && group && group->mPedLeader == leader)
-        {
-            for (int i = 0; i < group->mCount34; ++i)
-            {
-                Ped* member = group->mPedList[i];
-                if (member && !member->isDead() && member->mCar == car && IsPassengerOf(member, car))
-                    ++aboard;
-            }
-        }
-        if (crew.lastCar != driving || crew.lastAboard != aboard || crew.entering != entering)
-        {
-            printf("GW Hunter car: slot=%d entering=%d driverCar=%d guardsAboard=%d\n",
-                   slot, (int)entering, driving, aboard);
-            crew.lastCar = driving;
-            crew.lastAboard = aboard;
-            crew.entering = entering;
-        }
     }
     if (crew.attempted || !leader->mpGang || memcmp(leader->mpGang->mName, gangName, 4) != 0)
     {
@@ -393,7 +461,6 @@ void net::engine::gangwarfare::UpdateHunterCrew(int slot, const char* gangName)
         }
         leader->mPedGroup->add_ped_to_end_of_list(recruit);
         recruit->SetupFollower(leader, count ? weapon_type::smg : weapon_type::shotgun);
-        crew.deployed = true;
         if (++count == 2)
         {
             break;

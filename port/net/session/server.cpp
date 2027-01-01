@@ -378,11 +378,6 @@ void net::Server::MakeRoom(int slot)
         engine::SetArenaBotSpawnSlot(slot, false);
     if (s.peer == kArenaPeer)
     {
-        if (mStarted && mConfig.game.gangWarfare && !engine::MapChangePending() &&
-            (size_t)slot < mConfig.arena.size() && mConfig.arena[slot] == "hunter")
-        {
-            engine::gangwarfare::ReleaseHunterCrew(slot, true);
-        }
         mArena.Bench(slot, true);
     }
     else
@@ -398,6 +393,7 @@ void net::Server::MakeRoom(int slot)
     printf("net: player %d (%s) makes room for a player\n", slot, name.c_str());
     if (mStarted && mConfig.game.gangWarfare)
     {
+        engine::gangwarfare::ReleaseFollowerCrew(slot, true);
         engine::gangwarfare::ReleaseContractSlot(slot);
     }
     mRounds.Left(slot);
@@ -1158,6 +1154,8 @@ void net::Server::OnEvent(const TransportEvent& e)
             const std::string name = mSlots[slot].name;
             const uint32_t token = mSlots[slot].token;
             const bool bot = mSlots[slot].bot;
+            if (mStarted && mConfig.game.gangWarfare)
+                engine::gangwarfare::ReleaseFollowerCrew(slot, true);
             mSlots[slot] = Slot();
             mSlots[slot].name = name; // kept for its return
             mSlots[slot].token = token;
@@ -1438,6 +1436,8 @@ void net::Server::OnCommand(int slot, BitReader& r)
             return;
         }
 
+        if (mSlots[slot].gangAffiliation != requested)
+            engine::gangwarfare::ReleaseFollowerCrew(slot, false);
         mSlots[slot].gangAffiliation = requested;
 
 if (choice->engineName &&
@@ -1726,6 +1726,7 @@ void net::Server::Kick(int slot)
     printf("net: player %d (%s) kicked\n", slot, s.name.c_str());
     if (mStarted && mConfig.game.gangWarfare)
     {
+        engine::gangwarfare::ReleaseFollowerCrew(slot, true);
         engine::gangwarfare::ReleaseContractSlot(slot);
     }
     mRounds.Left(slot);
@@ -1953,10 +1954,7 @@ void net::Server::BalanceGangBots()
                 if (engine::SetPlayerFaction(i, target.remap, target.engineName))
                 {
                     printf("gang: balance slot %d from %s to %s\n", i, bot.gangAffiliation.c_str(), target.engineName);
-                    if ((size_t)i < mConfig.arena.size() && mConfig.arena[i] == "hunter")
-                    {
-                        engine::gangwarfare::ReleaseHunterCrew(i, false);
-                    }
+                    engine::gangwarfare::ReleaseFollowerCrew(i, false);
                     bot.gangAffiliation = target.name;
                     bot.gangDeployed = true;
                     return;
@@ -2212,6 +2210,11 @@ void net::Server::RunGangRecruitment()
             {
                 engine::gangwarfare::UpdateHunterCrew((int)i, choice->engineName);
             }
+        }
+
+        if (servicesAllowed && s.gangDeployed)
+        {
+            engine::gangwarfare::MaintainFollowers((int)i, mTick, mConfig.game.tickMs > 0 ? mConfig.game.tickMs : 33);
         }
 
         const std::string purchase = engine::gangwarfare::VisitShop(
