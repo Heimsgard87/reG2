@@ -1108,6 +1108,7 @@ class RamBot : public DecidingBot
         mMotions.See(v);
         if (!v.hasBody || v.health <= 0)
         {
+            mArrivalCar = 0;
             mTarget = 0;
             return 0;
         }
@@ -1122,6 +1123,7 @@ class RamBot : public DecidingBot
         mSpeedX = v.x, mSpeedY = v.y, mLastFrame = v.frame;
         if (!inCar)
         {
+            mArrivalCar = 0;
             mWedged = false;
             mBackOuts.Reset();
             const uint32_t away = mFire.Think(v, mWalker);
@@ -1134,6 +1136,26 @@ class RamBot : public DecidingBot
         float d = 0;
         const net::BotView::Seen* target = Target(v, &d);
         mTargetDist = target ? d : -1;
+        // Gang Warfare Hunters: allow a first pass, then fight on foot even
+        // with a starter pistol. Keep the ordinary cooldown for boarding again.
+        const bool arrived = mShoots && v.gangWarfare && ((v.gunMask & 1u) || WellArmed(v)) &&
+                             target && !target->inCar && d <= 5.0f &&
+                             fabsf(target->z - v.z) < 0.75f && InLine(v, *target);
+        if (!arrived)
+        {
+            mArrivalCar = 0;
+        }
+        else if (mArrivalCar != v.car || mArrivalTarget != target->id)
+        {
+            mArrivalCar = v.car;
+            mArrivalTarget = target->id;
+            mArrivalSince = v.frame;
+        }
+        else if (v.frame - mArrivalSince >= 15 && mSpeed < 0.12f)
+        {
+            mBackUntil = mRunUpUntil = 0;
+            return mSpeed > 0.05f ? static_cast<uint32_t>(net::kBtnJump) : Press(v, net::kBtnEnterExit);
+        }
         // Stuck: hardly moved over the last second: back out
         if (v.frame % 30 == 0)
         {
@@ -1224,6 +1246,7 @@ class RamBot : public DecidingBot
         return t;
     }
 
+    uint32_t mArrivalCar = 0, mArrivalTarget = 0, mArrivalSince = 0;
     bool mShoots, mInCar = false, mWedged = false;
     int mEntered = 0, mReversals = 0, mRams = 0;
     BackOuts mBackOuts;
