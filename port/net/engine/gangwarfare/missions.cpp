@@ -29,6 +29,7 @@ constexpr long long kContractCooldownUs = 120 * kSecondUs;
 struct DropOff
 {
     int x = 0, y = 0, z = 0;
+    int garage = -1;
 };
 
 struct Contract
@@ -413,6 +414,8 @@ bool DrivingTarget(Ped* owner, Car* car)
 
 bool ParkedAtDropOff(Car* car, const DropOff& drop)
 {
+    if (drop.garage >= 0)
+        return ParkedInDeliveryGarage(drop.garage, car);
     const float dx = car->mCarSprite->mXy.x.ToFloat() - (drop.x + 0.5f);
     const float dy = car->mCarSprite->mXy.y.ToFloat() - (drop.y + 0.5f);
     const float dz = car->mCarSprite->mZpos.ToFloat() - drop.z;
@@ -482,6 +485,26 @@ void RetireTarget(int& carId)
     carId = -1;
 }
 } // namespace
+
+bool RetrievalCanOpen(int garage, Car* car)
+{
+    if (garage < 0 || !car || !car->mDriver || IsWrecked(car) || car->IsDespawning())
+        return false;
+
+    for (int slot = 0; slot < MAX_PLAYERS; ++slot)
+    {
+        const Contract& job = gContracts[slot];
+        if (!job.active || job.generation != GameGeneration() || job.kind != ContractKind::Retrieval ||
+            job.drop.garage != garage || job.carId != car->mCarId || GameNowUs() >= job.deadlineUs)
+            continue;
+
+        Ped* owner = ReadyPlayer(slot);
+        if (owner && (int)owner->get_id() == job.ownerId && owner->mpGang && owner->mpGang->mUsed &&
+            job.faction.compare(0, 4, owner->mpGang->mName, 4) == 0 && DrivingTarget(owner, car))
+            return true;
+    }
+    return false;
+}
 
 void ReleaseContractSlot(int slot)
 {
@@ -587,8 +610,14 @@ std::string StartContract(int slot, bool* accepted, ContractKind kind)
     }
 
     DropOff drop;
-    if (kind == ContractKind::Retrieval && !FindDropOff(owner, drop))
-        return "No delivery road near this phone.";
+    if (kind == ContractKind::Retrieval)
+    {
+        drop.garage = FindDeliveryGarage(faction, drop.x, drop.y);
+        if (drop.garage >= 0)
+            drop.z = 2;
+        else if (!FindDropOff(owner, drop))
+            return "No delivery road near this phone.";
+    }
 
     const int candidates[] = {car_model_enum::alfa,
                               car_model_enum::amdb4,
@@ -713,6 +742,8 @@ std::string StartContract(int slot, bool* accepted, ContractKind kind)
     if (kind == ContractKind::Retrieval)
     {
         printf("gang retrieval: slot %d car %d drop (%d,%d,%d)\n", slot, contract.carId, drop.x, drop.y, drop.z);
+        if (drop.garage >= 0)
+            return "Steal the marked car and park inside your garage. 180s. $" + std::to_string(kRetrievalReward);
         return "Steal the marked car and park it at HQ. 180s. $" + std::to_string(kRetrievalReward);
     }
 
@@ -744,7 +775,10 @@ std::string ContractStatus(int slot)
     const long long remaining = (contract.deadlineUs - GameNowUs()) / kSecondUs;
 
     if (contract.kind == ContractKind::Retrieval && contract.returning)
-        return "Park the marked car at HQ. " + std::to_string(remaining > 0 ? remaining : 0) + "s remaining.";
+    {
+        const char* instruction = contract.drop.garage >= 0 ? "Stop fully inside your garage. " : "Park the marked car at HQ. ";
+        return instruction + std::to_string(remaining > 0 ? remaining : 0) + "s remaining.";
+    }
 
     char message[180];
 
@@ -868,8 +902,10 @@ std::vector<ContractNotice> MaintainContracts()
             else if (driving != contract.returning)
             {
                 contract.returning = driving;
-                notices.push_back({slot, driving ? "Got it! Follow the arrow to HQ and stop the car."
-                                                 : "Get back behind the wheel of the marked car.", ""});
+                const char* destination = contract.drop.garage >= 0
+                    ? "Follow the arrow. Drive fully inside your garage and stop."
+                    : "Got it! Follow the arrow to HQ and stop the car.";
+                notices.push_back({slot, driving ? destination : "Get back behind the wheel of the marked car.", ""});
             }
         }
         else if (IsWrecked(car))
@@ -944,7 +980,9 @@ bool ContractNavigationTarget(int slot, int& x, int& y, int& z)
 
     if (contract.kind == ContractKind::Retrieval && DrivingTarget(owner, car))
     {
-        x = (Fix16(contract.drop.x) + Fix16(0.5f)).mValue;
+        // Double doors straddle the integer X coordinate. Aim half a block
+        // outside the wall so the driver can line up with the entrance.
+        x = (Fix16(contract.drop.x) + Fix16(contract.drop.garage >= 0 ? 0 : 0.5f)).mValue;
         y = (Fix16(contract.drop.y) + Fix16(0.5f)).mValue;
         z = Fix16(contract.drop.z).mValue;
         return true;

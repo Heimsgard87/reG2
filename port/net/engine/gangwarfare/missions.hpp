@@ -25,6 +25,11 @@ std::vector<ContractNotice> MaintainContracts();
 bool ContractNavigationTarget(int slot, int& x, int& y, int& z);
 bool IsEvadingContractCar(const Car* car);
 
+// The server binds each job to one registered garage or the legacy road drop.
+int FindDeliveryGarage(const std::string& faction, int& x, int& y);
+bool RetrievalCanOpen(int garage, Car* car);
+bool ParkedInDeliveryGarage(int garage, Car* car);
+
 inline constexpr int kContractReward = 10000;
 inline constexpr int kRetrievalReward = 15000;
 } // namespace net::engine::gangwarfare

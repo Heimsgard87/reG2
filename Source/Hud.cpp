@@ -2256,22 +2256,22 @@ size_t Hud_Brief::FormatCurrentBrief()
         if (strcmp(id, "gwretz") == 0)
         {
             mFaceIdx = 3;
-            text = L"Recover the marked car. Park it at HQ. We have other plans for it.";
+            text = L"Recover the marked car. Follow the arrow to the drop. We have other plans for it.";
         }
         else if (strcmp(id, "gwrety") == 0)
         {
             mFaceIdx = 2;
-            text = L"Intercept the car. Take the wheel and bring it back to HQ in one piece.";
+            text = L"Intercept the car. Take the wheel and deliver it in one piece.";
         }
         else if (strcmp(id, "gwretl") == 0)
         {
             mFaceIdx = 1;
-            text = L"Steal that car and park it at HQ! We want the WHOLE car this time!";
+            text = L"Steal that car and follow the arrow! We want the WHOLE car this time!";
         }
         else if (strcmp(id, "gwretn") == 0)
         {
             mFaceIdx = 8;
-            text = L"Steal the marked car and park it at HQ.";
+            text = L"Steal the marked car and park it at the drop.";
         }
         else if (strcmp(id, "gwdelz") == 0)
         {

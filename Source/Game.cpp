@@ -69,6 +69,7 @@
 #include "TextureCache.hpp"
 #if defined(GTA2_NET_PLAY)
 #include "port/net/engine/engine.hpp"
+#include "port/net/engine/gangwarfare/missions.hpp"
 #include "ObjectPool.hpp"
 #include "block_side.hpp"
 #include "block_face.hpp"
@@ -508,10 +509,11 @@ void SetupDowntownGarages()
     gDeliveryDoorsReady = true;
 }
 
-// Only a live player driver can open a closed garage. Once it is open,
-// keep a way out for passengers, dismounted players and other traffic.
-bool GarageOccupied(const GarageSite& site, Door& door)
+// Only the contract driver can request entry. Occupancy remains
+// unconditional so a cancellation or hijack cannot trap anyone inside.
+bool GarageOccupied(int index, Door& door)
 {
+    const GarageSite& site = kGarages[index];
     const bool open = door.IsOpen();
     const auto inside = [&](Sprite* sprite)
     {
@@ -532,7 +534,8 @@ bool GarageOccupied(const GarageSite& site, Door& door)
         Ped* driver = car->mDriver;
         if (dx >= -1.4f && dx <= 1.4f && dy >= 0 && dy <= 1.9f &&
             driver && driver->mCar == car && !driver->isDead() && driver->mPlayer &&
-            driver->mPlayer->mInUse && !driver->mPlayer->mWastedOrBusted && !car->IsDespawning())
+            driver->mPlayer->mInUse && !driver->mPlayer->mWastedOrBusted && !car->IsDespawning() &&
+            net::engine::gangwarfare::RetrievalCanOpen(index, car))
             return true;
         if (open && inside(s))
             return true;
@@ -577,6 +580,39 @@ bool net::engine::DeliveryGaragesActive()
     return gDeliveryDoorsReady && GangWarfareEnabled() && gDoor_4D4 && gDoor_4D4->mCount == 3;
 }
 
+int net::engine::gangwarfare::FindDeliveryGarage(const std::string& faction, int& x, int& y)
+{
+    if (!DeliveryGaragesActive())
+        return -1;
+    for (int i = 0; i < 3; ++i)
+    {
+        const GarageSite& site = kGarages[i];
+        if (site.name && faction == site.name && site.east - site.west == 4 && site.y + 1 - site.north == 3)
+        {
+            x = site.x;
+            y = site.y + 1; // centre of the entrance on the south wall
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool net::engine::gangwarfare::ParkedInDeliveryGarage(int garage, Car* car)
+{
+    if (garage < 0 || garage >= 3 || !DeliveryGaragesActive() || !gDoor_4D4->mDoors[garage].IsOpen() ||
+        !car || !car->mCarSprite || !car->mCarSprite->mpCollisionShape || car->GetVelocity() != Fix16(0))
+        return false;
+
+    Sprite* sprite = car->mCarSprite;
+    if (sprite->mZpos < Fix16(1.25f) || sprite->mZpos > Fix16(2.75f))
+        return false;
+    const GarageSite& site = kGarages[garage];
+    Fix16 low[] = {Fix16(site.west), Fix16(site.north)};
+    Fix16 high[] = {Fix16(site.east), Fix16(site.y + 1)};
+    u8 first = 0, second = 0;
+    return sprite->CountCornersInRect(low, high, &first, &second) == 4;
+}
+
 void net::engine::ServiceDeliveryGarages()
 {
     if (!DeliveryGaragesActive() || !gCar_BC_Pool || !gPedPool || MapChangePending() ||
@@ -585,7 +621,7 @@ void net::engine::ServiceDeliveryGarages()
     for (int i = 0; i < 3; ++i)
     {
         Door& door = gDoor_4D4->mDoors[i];
-        if (GarageOccupied(kGarages[i], door))
+        if (GarageOccupied(i, door))
         {
             SetGarageOpen(i, true, "server");
             door.mCloseTimer = door.mCloseDelay;
