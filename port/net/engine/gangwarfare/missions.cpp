@@ -2,6 +2,9 @@
 #include "../internal.hpp"
 #include "port/src/net_hooks.hpp"
 #include "Source/Car.hpp"
+#include "Source/char.hpp"
+#include "Source/Fix16_Rect.hpp"
+#include "Source/SpriteGrid.hpp"
 #include "Source/Char_Pool.hpp"
 #include "Source/Game.hpp"
 #include "Source/Ped.hpp"
@@ -37,6 +40,7 @@ struct Contract
     ContractKind kind = ContractKind::Interception;
     DropOff drop;
     bool returning = false;
+    bool handoffBlocked = false;
     int generation = -1;
     int ownerId = 0;
     int carId = -1;
@@ -422,16 +426,107 @@ bool ParkedAtDropOff(Car* car, const DropOff& drop)
     return dx * dx + dy * dy <= 9.0f && dz >= -0.75f && dz <= 0.75f && car->GetVelocity() == Fix16(0);
 }
 
-void FinishContract(Contract& contract)
+bool ClearGarageExit(Fix16 x, Fix16 y, Fix16 z)
+{
+    if (!gMap_0x370 || !gSpriteGrid_1 || gMap_0x370->FindGroundZForCoord(x, y) != z ||
+        !gMap_0x370->IsBlockPavementType(x.ToInt(), y.ToInt(), z.ToInt() - 1))
+        return false;
+
+    const Fix16 radius(0.25f);
+    Fix16_Rect rect;
+    rect.mLeft = x - radius;
+    rect.mRight = x + radius;
+    rect.mTop = y - radius;
+    rect.mBottom = y + radius;
+    rect.mLowZ = z - radius;
+    rect.mHighZ = z + radius;
+    return !gSpriteGrid_1->CheckRectForCollisions(&rect, false, sprite_types_enum::none_0, nullptr) &&
+           (!gSpriteGrid_2 || !gSpriteGrid_2->CheckRectForCollisions(&rect, false, sprite_types_enum::none_0, nullptr));
+}
+
+// Called only for a stopped contract car with its owner at the wheel.
+// Reserve every exit before changing seats. ForceOutOfCar mutates the passenger list.
+bool TryGarageHandoff(Car* car, const DropOff& drop)
+{
+    constexpr int capacity = 6;
+    Ped* occupants[capacity] = {car->mDriver};
+    int count = 1;
+    for (PedListNode* node = car->mPassengersList.mpFirstPed; node; node = node->mpNext)
+    {
+        if (count == capacity)
+            return false;
+        occupants[count++] = node->mCharPed;
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        Ped* ped = occupants[i];
+        if (!ped || IsSpareDriver(ped) || ped->isDead() || ped->mCar != car || ped->mGameObject ||
+            ped->mPedState1 != ped_state_1::in_car_10 || InCarTransition(ped) ||
+            bool(ped->mEnterCarAsPassenger) != (i != 0))
+            return false;
+        for (int j = 0; j < i; ++j)
+            if (occupants[j] == ped)
+                return false;
+    }
+
+    for (Ped* ped = gPedPool->mPool.mpPrev; ped; ped = ped->mpNext)
+    {
+        if (IsSpareDriver(ped))
+            continue;
+        if (ped->mCar == car)
+        {
+            int i = 0;
+            while (i < count && occupants[i] != ped)
+                ++i;
+            if (i == count)
+                return false;
+        }
+        if ((ped->mTargetToEnter == car || ped->mTargetObjectiveCar == car ||
+             (ped->mGameObject && ped->mGameObject->mTargetCar == car)) && InCarTransition(ped))
+            return false;
+    }
+
+    if (!gChar_B4_Pool->mPool.PortRoom(count) || !gSpriteShapePool->mPool.PortRoom(2 * count))
+        return false;
+
+    // All three Downtown bays face south. Keep the two driveway tiles clear.
+    const Fix16 y(drop.y + 0.5f), z(drop.z);
+    Fix16 exits[capacity];
+    int found = 0;
+    for (int i = 0; i < capacity && found < count; ++i)
+    {
+        const float offset = 1.5f + i / 2;
+        const Fix16 x(drop.x + (i % 2 ? offset : -offset));
+        if (ClearGarageExit(x, y, z))
+            exits[found++] = x;
+    }
+    if (found != count)
+        return false;
+
+    for (int i = count - 1; i >= 0; --i)
+    {
+        Ped* ped = occupants[i];
+        ForceOutOfCar(ped, exits[i], y, z, Ang16(0));
+        if (ped->mTargetToEnter == car)
+            ped->mTargetToEnter = nullptr;
+    }
+    if (car->mDriver || car->mPassengersList.mpFirstPed)
+        return false;
+    car->LockPermanently();
+    car->DespawnSoon();
+    return true;
+}
+
+void FinishContract(Contract& contract, bool consumed = false)
 {
     RestoreContractDriver(contract, FindContractCar(contract.carId));
 
     contract.active = false;
-    // The player may keep driving the delivered car past the cooldown.
-    // Retire it independently so the next job can still be accepted.
+    // Only cars left in the world need deferred retirement.
     if (contract.kind == ContractKind::Retrieval && contract.carId >= 0)
     {
-        gRetiringCars.push_back(contract.carId);
+        if (!consumed)
+            gRetiringCars.push_back(contract.carId);
         contract.carId = -1;
     }
 
@@ -724,6 +819,7 @@ std::string StartContract(int slot, bool* accepted, ContractKind kind)
     contract.kind = kind;
     contract.drop = drop;
     contract.returning = false;
+    contract.handoffBlocked = false;
     contract.ownerId = owner->get_id();
     contract.driverId = driver->get_id();
     contract.alerted = false;
@@ -890,11 +986,19 @@ std::vector<ContractNotice> MaintainContracts()
             const bool driving = DrivingTarget(owner, car);
             if (driving && ParkedAtDropOff(car, contract.drop))
             {
+                const bool garage = contract.drop.garage >= 0;
+                if (garage && !TryGarageHandoff(car, contract.drop))
+                {
+                    if (!contract.handoffBlocked)
+                        notices.push_back({slot, "Waiting for a safe exit. Keep the car parked.", ""});
+                    contract.handoffBlocked = true;
+                    continue;
+                }
                 const char* brief = contract.faction == "loon" ? "gwdell" :
                                     contract.faction == "yaku" ? "gwdely" :
                                     contract.faction == "zaib" ? "gwdelz" : "gwcmpn";
                 printf("gang retrieval: slot %d delivered car %d\n", slot, contract.carId);
-                FinishContract(contract);
+                FinishContract(contract, garage);
                 Player* player = GetPlayer(slot);
                 player->mScores.SetMoney(player->GetScore() + kRetrievalReward);
                 notices.push_back({slot, "CAR DELIVERED! $" + std::to_string(kRetrievalReward) + " paid.", brief});
