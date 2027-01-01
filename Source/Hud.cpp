@@ -950,6 +950,26 @@ void Hud_Arrow::Service()
     if (!UpdateTargets())
     {
         char_type bVisible = CheckVisibility();
+#if defined(GTA2_PORT) && defined(GTA2_NET_PLAY)
+        if (bVisible && t.mTargetType == ArrowTargetType::Player_6 && net::engine::GangWarfareEnabled())
+        {
+            Player* local = gGame_0x40->mLocalPlayer;
+            Ped* viewer = local ? local->mPlayerPed : nullptr;
+            Ped* target = t.mPlayer ? t.mPlayer->mPlayerPed : nullptr;
+            if (!viewer || !target)
+            {
+                bVisible = false;
+            }
+            else if (!viewer->mpGang || viewer->mpGang != target->mpGang)
+            {
+                // Keep the arrow allocated. A wider exit radius avoids flicker along the boundary.
+                const double radius = mTargets.mGangInfo.mIsVisible ? 28.0 : 24.0;
+                const double dx = target->get_cam_x().AsDouble() - viewer->get_cam_x().AsDouble();
+                const double dy = target->get_cam_y().AsDouble() - viewer->get_cam_y().AsDouble();
+                bVisible = dx * dx + dy * dy <= radius * radius;
+            }
+        }
+#endif
         mTargets.mGangInfo.mIsVisible = bVisible;
         if (bVisible)
         {
@@ -1416,6 +1436,13 @@ void Hud_Arrow_7C_Array::CreatePlayerArrows()
                     Hud_Arrow* pArrow = AllocArrow();
                     pArrow->mTargets.mPrimaryTarget.mPlayer = pPlayerIter;
                     pArrow->mTargets.mPrimaryTarget.mTargetType = ArrowTargetType::Player_6;
+#if defined(GTA2_PORT) && defined(GTA2_NET_PLAY)
+                    // Reset() starts visible. New arrows must first pass the entry radius.
+                    if (net::engine::GangWarfareEnabled())
+                    {
+                        pArrow->mTargets.mGangInfo.mIsVisible = false;
+                    }
+#endif
                     Ped* pPlayerPed = pPlayerIter->mPlayerPed;
                     if (pPlayerPed)
                     {
