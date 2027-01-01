@@ -51,6 +51,49 @@ const GangChoice* FindGangChoice(const std::string& name)
     return nullptr;
 }
 const uint32_t kArenaPeer = ~0u; // an arena bot's slot (no transport peer has it)
+
+// The arena keeps a bot in the same slot across bench/recall and faction changes.
+template <typename Slots>
+std::string ArenaBotName(int slot, bool gangWarfare, const Slots& slots)
+{
+    if (!gangWarfare)
+    {
+        return "bot" + std::to_string(slot);
+    }
+    static const char* const roster[] = {
+        "Bishop", "Kenji", "Twitch", "Vektor", "Ryuji", "Spanners",
+        "Mercer", "Kaito", "Crumpet", "Graves", "Hiro", "Bonzo",
+        "Knox", "Akira", "Scraps", "Cipher", "Tetsuo", "Noodles",
+    };
+    std::string base = roster[slot % (sizeof(roster) / sizeof(roster[0]))];
+    // Optional comma-separated overrides in slot order. Blank entries keep their defaults.
+    if (const char* names = getenv("REG2_GW_BOT_NAMES"))
+    {
+        for (int i = 0; i < slot && names; ++i)
+        {
+            const char* comma = strchr(names, ',');
+            names = comma ? comma + 1 : nullptr;
+        }
+        if (names)
+        {
+            const std::string field(names, strcspn(names, ","));
+            if (std::any_of(field.begin(), field.end(), [](unsigned char c) { return c > 32 && c <= 126; }))
+            {
+                base = field;
+            }
+        }
+    }
+    std::vector<std::string> taken;
+    for (const auto& other : slots)
+    {
+        if (!other.name.empty())
+        {
+            taken.push_back(other.name);
+        }
+    }
+    return net::PlayerName(base, taken);
+}
+
 const int kHelloWaitMs = 10000;
 const int kDesertedWaitMs = 100;
 const int kComeBackSec = 40; // a client tries to reconnect for 30 s (client.cpp, kGiveUpMs) after its own timeout
@@ -253,7 +296,7 @@ bool net::Server::Start(const ServerConfig& config, std::string* error)
     {
         mSlots[i].used = true; // no peer: the arena's
         mSlots[i].peer = kArenaPeer;
-        mSlots[i].name = "bot" + std::to_string(i);
+        mSlots[i].name = ArenaBotName(i, mConfig.game.gangWarfare, mSlots);
         if (mConfig.game.gangWarfare)
         {
             mSlots[i].gangAffiliation = kGangChoices[i % 3].name;
@@ -418,7 +461,7 @@ void net::Server::RecallArenaBots()
         s = Slot();
         s.used = true;
         s.peer = kArenaPeer;
-        s.name = "bot" + std::to_string(i);
+        s.name = ArenaBotName(i, mConfig.game.gangWarfare, mSlots);
         mArena.Bench(i, false);
         engine::SetArenaBotSpawnSlot(i, mConfig.game.gangWarfare);
         engine::PutInGame(i, true);
