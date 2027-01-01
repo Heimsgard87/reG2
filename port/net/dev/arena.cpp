@@ -154,6 +154,9 @@ void net::Arena::Think(
     for (size_t i = 0; i < mBots.size(); i++)
     {
         Bot& bot = mBots[i];
+        // Consume the previous tick's server override once, even for a benched slot.
+        mView.crewHeld = bot.crewHeld;
+        bot.crewHeld = false;
         if (bot.benched)
         {
             bot.buttons = 0;

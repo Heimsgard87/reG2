@@ -76,6 +76,7 @@ struct BotView
 
     uint32_t friendlyPlayers = 0;
     bool gangWarfare = false;
+    bool crewHeld = false; // the server applied the handbrake for boarding last tick
 
     bool IsFleetFootThreat(const Seen& s) const
     {

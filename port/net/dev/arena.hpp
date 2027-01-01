@@ -26,6 +26,7 @@ class Arena
     void Think(const Snapshot& world, uint32_t tick,
            const std::vector<uint32_t>& friendlyMasks = {}); // each bot's buttons for the next tick
     uint32_t Buttons(int slot) const;
+    void NoteCrewHold(int slot) { mBots[slot].crewHeld = true; }
     void Bench(int slot, bool benched); // a benched bot stands aside, its slot a person's
     // "net: arena <slot> <brain> frags F deaths D near N dealt H cars C pickups P", its stuck meter's line, and the
     // trainer's last message
@@ -44,6 +45,7 @@ class Arena
         };
         std::string kind;
         bool benched = false;
+        bool crewHeld = false;
         std::unique_ptr<BotBrain> brain; // NULL: remote
         uint32_t buttons = 0;
         Body last;

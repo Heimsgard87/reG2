@@ -1278,6 +1278,7 @@ void net::Server::SetNextInputs(const Snapshot& world)
                                                       (s.buttons & (kBtnEnterExit | kBtnAttack)) != 0))
             {
                 s.buttons = kBtnJump; // native handbrake while seated
+                mArena.NoteCrewHold((int)i);
             }
         }
         else if (s.used)

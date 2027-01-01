@@ -733,9 +733,9 @@ class BackOuts
         }
         mRuns++, mFrame = v.frame;
     }
-    bool Failed(const net::BotView& v) const
+    bool Failed(const net::BotView& v, int limit = 3) const
     {
-        return mRuns >= 3 && v.frame - mFrame < 90;
+        return mRuns >= limit && v.frame - mFrame < 90;
     }
     // The wheel turned the other way on every second one
     bool Flip() const
@@ -1108,6 +1108,7 @@ class RamBot : public DecidingBot
         mMotions.See(v);
         if (!v.hasBody || v.health <= 0)
         {
+            mRecoveryCar = 0;
             mArrivalCar = 0;
             mTarget = 0;
             return 0;
@@ -1123,6 +1124,7 @@ class RamBot : public DecidingBot
         mSpeedX = v.x, mSpeedY = v.y, mLastFrame = v.frame;
         if (!inCar)
         {
+            mRecoveryCar = 0;
             mArrivalCar = 0;
             mWedged = false;
             mBackOuts.Reset();
@@ -1156,22 +1158,37 @@ class RamBot : public DecidingBot
             mBackUntil = mRunUpUntil = 0;
             return mSpeed > 0.05f ? static_cast<uint32_t>(net::kBtnJump) : Press(v, net::kBtnEnterExit);
         }
-        // Stuck: hardly moved over the last second: back out
-        if (v.frame % 30 == 0)
+        // A Hunter waiting for riders has had no chance to drive. Start measuring
+        // from release, and never carry a previous car's recovery into this one.
+        const bool hunter = mShoots && v.gangWarfare;
+        if (hunter && (mRecoveryCar != v.car || v.crewHeld || v.frame < mRecoveryFrom))
+        {
+            mRecoveryCar = v.car;
+            mRecoveryFrom = v.frame;
+            mLastX = v.x;
+            mLastY = v.y;
+            mBackUntil = mRunUpUntil = 0;
+            mBackOuts.Reset();
+            mWedge = CarWedge();
+            mWedged = false;
+        }
+        if (hunter ? v.frame - mRecoveryFrom >= 30 : v.frame % 30 == 0)
         {
             const bool still = hypotf(v.x - mLastX, v.y - mLastY) < 0.5f;
+            mRecoveryFrom = v.frame;
             mLastX = v.x;
             mLastY = v.y;
             if (still && v.frame >= mBackUntil)
             {
-                mBackUntil = v.frame + 30;
+                // Give Hunters time to pull forward before the next progress check.
+                mBackUntil = v.frame + (hunter ? 18 : 30);
                 mReversals++;
                 mBackOuts.Count(v);
             }
         }
         // Wedged with nobody within 6 blocks (a fight there moves little) or with a gun to fight on foot, or still
-        // after two back-outs: out, and that car left alone for a while
-        const bool wedged = (mWedge.Wedged(v) && (!target || d > 6 || v.guns > 0)) || mBackOuts.Failed(v);
+        // after two back-outs (three for GW Hunters): out and leave that car alone for a while.
+        const bool wedged = (mWedge.Wedged(v) && (!target || d > 6 || v.guns > 0)) || mBackOuts.Failed(v, hunter ? 4 : 3);
         if (wedged && !mWedged)
         {
             mWalker.GiveUp(v, v.car);
@@ -1246,6 +1263,7 @@ class RamBot : public DecidingBot
         return t;
     }
 
+    uint32_t mRecoveryCar = 0, mRecoveryFrom = 0;
     uint32_t mArrivalCar = 0, mArrivalTarget = 0, mArrivalSince = 0;
     bool mShoots, mInCar = false, mWedged = false;
     int mEntered = 0, mReversals = 0, mRams = 0;
