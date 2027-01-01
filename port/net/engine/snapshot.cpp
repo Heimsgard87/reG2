@@ -15,6 +15,7 @@
 #include "Source/Char_Pool.hpp"
 #include "Source/Game.hpp"
 #include "Source/Ped.hpp"
+#include "Source/PedGroup.hpp"
 #include "Source/Player.hpp"
 #include "Source/SpriteGrid.hpp"
 #include "Source/TrafficLights.hpp"
@@ -400,7 +401,17 @@ void net::engine::Capture(Snapshot& out)
                 const bool leavingCrew = !seated && q->mCar == c && q->mEnterCarAsPassenger &&
                                          q->get_objective() == objectives_enum::leave_car_36 &&
                                          GangWarfareEnabled() && c->mAttachments.GetGangIdxFromSpriteIfAny();
-                if (seated || leavingCrew)
+                // Player followers leave via SetObjective2. While a door is busy
+                // they are already exiting_car_4 but still ride without a Char.
+                // Omitting them for even one snapshot deletes the client replica.
+                const bool leavingFollower = !seated && q->mCar == c && q->mEnterCarAsPassenger &&
+                                             !q->mGameObject && !q->mPlayer &&
+                                             q->mPedState1 == ped_state_1::exiting_car_4 &&
+                                             q->mPedState2 == ped_state_2::ped2_driving_10 &&
+                                             q->mInternalObjective == objectives_enum::leave_car_36 &&
+                                             q->mPedGroup && q->mPedGroup->mPedLeader &&
+                                             q->mPedGroup->mPedLeader->mPlayer && GangWarfareEnabled();
+                if (seated || leavingCrew || leavingFollower)
                 {
                     riding[q] = c;
                 }

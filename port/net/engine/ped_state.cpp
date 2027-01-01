@@ -10,6 +10,7 @@
 #include "Source/Char_Pool.hpp"
 #include "Source/Gang.hpp"
 #include "Source/Ped.hpp"
+#include "Source/ped_graphic_type.hpp"
 #include "Source/Player.hpp"
 #include "Source/char.hpp"
 #include "Source/Weapon.hpp"
@@ -482,6 +483,15 @@ void net::engine::ApplyPedGroups(const std::vector<std::pair<Ped*, const EntityS
 
 namespace
 {
+// Player entities use IDs 1..MAX_PLAYERS. A native group exit is an
+// internal order, independent of the car model or faction roof emblem.
+bool FollowerExit(const net::EntityState& e)
+{
+    return e.f[kGroup] > 0 && e.f[kGroup] <= MAX_PLAYERS && e.f[kGroup + 1] != 99 &&
+           e.f[kFirst + kPassenger] && e.f[kFirst + kInternalObjective] == objectives_enum::leave_car_36 &&
+           e.f[kStates + kState1] == ped_state_1::exiting_car_4 && net::engine::GangWarfareEnabled();
+}
+
 // The server's ped on its way into or out of a car and this game's settled: started here the way the game starts it
 // (as a player's, players.cpp's StartTransition), else it went on with what it did before until both had settled
 // (a cop at a police car's door on the server walked off here). Into the server's target car, with its seat and
@@ -535,6 +545,17 @@ bool StartCarTransition(Ped* p, const net::EntityState& e)
         {
             return false;
         }
+    }
+    if (e.f[kPedCar] && FollowerExit(e) && e.f[kStates + kState2] == ped_state_2::ped2_driving_10 &&
+        IsPassengerOf(p, p->mCar) && !p->isDead() && !p->mCar->IsTrainModel() &&
+        door >= 0 && door < 4 && door < p->mCar->GetDoorCount())
+    {
+        // Same car verified above. Match PedGroup::UpdateMemberAIState,
+        // leaving the native door queue and passenger list in charge.
+        p->SetObjective2(objectives_enum::leave_car_36);
+        p->set_target_to_enter(p->mCar);
+        p->set_target_car_door((u8)door);
+        return true;
     }
     StartLeaving(p);
     if (crew)
@@ -614,8 +635,16 @@ bool net::engine::ApplyPedState(Ped* p, const EntityState& e)
                          p->mCar->mAI && // its objectives drive through the car's AI (ApplyCarAi gives it one)
                          e.f[kStates + kState1] == ped_state_1::in_car_10 && // driving there too, not on its way out
                          e.f[kFirst + kObjective] != objectives_enum::pull_driver_out_32; // an on-foot one
-    // Temporary client probe. Compare the snapshot with the replica, without
-    // changing phase guards or writing animation data.
+    // A late replica can first appear at the door as a civilian. Its colour
+    // remap alone cannot select the character sprite bank. Sync just the
+    // appearance here, without copying a door animation or car pointer.
+    if (!p->mPlayer && !dyingThere && !deadThere && FollowerExit(e))
+    {
+        static const int graphicField = MemberIndex(kValues, kValueCount, offsetof(Ped, mGraphicType));
+        if (e.f[kFirst + graphicField] == ped_graphic_type::character_1 &&
+            p->mGraphicType == ped_graphic_type::civilian_0)
+            p->mGraphicType = ped_graphic_type::character_1;
+    }
     if (StartCarTransition(p, e))
     {
         return true;
