@@ -40,6 +40,10 @@ class Char
 {
   public:
     STATIC_MEMBER(Fix16, sCharB4DistanceToTarget);
+#if defined(GTA2_NET_PLAY)
+    bool IsGangMolotovFollower() const;
+    void BeginGangMolotovThrow();
+#endif
     // 9.6f 0x41B080
     inline Fix16 get_velocity() const
     {

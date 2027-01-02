@@ -679,6 +679,11 @@ void Weapon::throwable(s32 obj_idx, s32 throw_strength, s32 throw_charge)
                             }
                             if (obj_idx == objects::moving_molotov_138)
                             {
+#if defined(GTA2_NET_PLAY)
+                                // Only a successfully spawned bottle starts the follower's throw.
+                                if (mpPed->mSelectedWeapon == this)
+                                    mpPed->mGameObject->BeginGangMolotovThrow();
+#endif
                                 Object* pLightObj = gObject_5C->NewLight(94, 138, 2, 0xFF8000, 3, 255);
 #if defined(GTA2_PORT)
                                 if (pLightObj)

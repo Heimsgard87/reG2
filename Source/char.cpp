@@ -691,6 +691,29 @@ static inline u8 FrameDelay(Char* pThis)
     return 4;
 }
 
+#if defined(GTA2_NET_PLAY)
+bool Char::IsGangMolotovFollower() const
+{
+    return mpPed && !mpPed->mPlayer && mpPed->mSelectedWeapon &&
+           mpPed->mSelectedWeapon->mWeaponType == weapon_type::molotov &&
+           mpPed->mpGang && mpPed->get_occupation() == ped_ocupation_enum::special_groups_member &&
+           net::engine::GangWarfareEnabled();
+}
+
+void Char::BeginGangMolotovThrow()
+{
+    if (!IsGangMolotovFollower() || mpPed->mCar || mpPed->isDead() ||
+        (mAnimationState != Char_Anim_state::Walking_0 && mAnimationState != Char_Anim_state::Running_1 &&
+         mAnimationState != Char_Anim_state::Standing_2 && mAnimationState != Char_Anim_state::Punching_4))
+        return;
+
+    mAnimationState = Char_Anim_state::Punching_4;
+    // The stationary animation ends on frame zero. Start on the first active frame.
+    mAnimationFrame = 1;
+    mFrameTimer = 0;
+}
+#endif
+
 MATCH_FUNC(0x546360)
 void Char::UpdateAnimState()
 {
@@ -706,6 +729,11 @@ void Char::UpdateAnimState()
     // Declared here, before the switch, to get the original stack layout
     u8 weapon_ofs = 0;
     bool bThrowWeapon = false;
+#if defined(GTA2_NET_PLAY)
+    // Attack intent also covers aim probes, cooldown and the fallback pistol.
+    const bool molotovFollower = IsGangMolotovFollower();
+    const bool holdingBottle = molotovFollower && !mpPed->mBf21C.bWeaponChosen && !mpPed->mBf21C.bNoWeapon;
+#endif
     s32 baseId;
 
     switch (mpPed->mGraphicType)
@@ -761,6 +789,12 @@ void Char::UpdateAnimState()
             }
         }
     }
+#if defined(GTA2_NET_PLAY)
+    else if (molotovFollower)
+    {
+        bThrowWeapon = holdingBottle;
+    }
+#endif
     else
     {
         if (mpPed->mSelectedWeapon && mpPed->mBf21C.bAttacking &&
@@ -837,7 +871,11 @@ void Char::UpdateAnimState()
         }
 
         case Char_Anim_state::Standing_2:
+#if defined(GTA2_NET_PLAY)
+            if (mpPed->mBf21C.bAttacking == 1 && !holdingBottle)
+#else
             if (mpPed->mBf21C.bAttacking == 1)
+#endif
             {
                 newId = baseId + 139;
             }
