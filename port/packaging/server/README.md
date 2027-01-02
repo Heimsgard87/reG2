@@ -11,7 +11,7 @@ the game.
 - One open UDP port, 27920.
 - Players on the same reG2 release as the server.
 
-## Gang Warfare Alpha 0.2.3 on Downtown
+## Gang Warfare Alpha 0.2.4 on Downtown
 
 Update the server and all clients together. Protocol 59 requires a matching build.
 Use the **Server** archive for your platform. Keep your own GTA2 data.
@@ -41,13 +41,38 @@ For a six-slot sandbox that you can join alone, use the command for your system.
 ```
 
 For a timed match, replace `--rounds off --timelimit 0 --fraglimit 0` with
-`--timelimit 30 --fraglimit 50`. Use matching Gang Warfare 0.2.3 clients.
+`--timelimit 30 --fraglimit 50`. Use matching Gang Warfare 0.2.4 clients.
 Join at `127.0.0.1:27920` on the host machine or use the host's address
 from another computer.
 
+### Named Hunters and fleet settings
+
+To fill the six slots with Hunters, append the following option to either
+sandbox command above. A bot can step aside when a human joins.
+
+```text
+--arena hunter,hunter,hunter,hunter,hunter,hunter
+```
+
+Set names in the same terminal before launching the server. Names follow
+arena slots, so leaving a field blank keeps its default.
+
+| Shell | Example |
+| --- | --- |
+| PowerShell | `$env:REG2_GW_BOT_NAMES = "Ace,,Sparks"` |
+| Bash | `export REG2_GW_BOT_NAMES='Ace,,Sparks'` |
+
+No developer switches are needed to buy a tank. The blue phone charges
+$35,000 for a successful dispatch. Up to two extra patrol cars may spawn
+if the vehicle pool has room. Disabling ambient patrols leaves paid dispatches available.
+
+**Public hosts** should leave `REG2_GW_DEV_COMMANDS` unset. Setting it to
+`1` lets connected players use fleet test commands, including free tank
+dispatches with `/gangtank`. Leave `REG2_GW_TIMING` unset for normal play.
+
 ## Linux
 
-The package (`reG2-GangWarfare-0.2.3-Server-Linux-x86_64.tar.gz`, for x86_64 with glibc 2.29 or later) holds `reg2-server`, the start
+The package (`reG2-GangWarfare-0.2.4-Server-Linux-x86_64.tar.gz`, for x86_64 with glibc 2.29 or later) holds `reg2-server`, the start
 script with the settings at its top, and `bin/`, the program.
 
 **The data files.** If you already have them, copy the files at the top of your GTA2 `data` folder into a `data`
@@ -84,7 +109,7 @@ rm -r gta2-tmp GTA2INSTALLER.exe
 
 ## Windows
 
-The package (`reG2-GangWarfare-0.2.3-Server-Windows-x64.zip`, for Windows 10 or later) holds `reg2-server.bat`, the start script with
+The package (`reG2-GangWarfare-0.2.4-Server-Windows-x64.zip`, for Windows 10 or later) holds `reg2-server.bat`, the start script with
 the settings at its top, and `reg2-server.exe`, the program.
 
 **The data files.** Install the game (the free release's installer, or the reG2 game's own setup), then copy the files

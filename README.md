@@ -4,23 +4,23 @@
 
 # reG2 — Gang Warfare
 
-## Playtest Alpha 0.2.3 — Downtown
+## Playtest Alpha 0.2.4 — Downtown
 
-**Chase down a getaway car, steal it and bring it home with a rival patrol on your tail.**
+**Bring your crew, watch for rival Hunters and save $35,000 for a faction tank.**
 
-Use the matching Gang Warfare **0.2.3** client and server packages from
+Use the matching Gang Warfare **0.2.4** client and server packages from
 [the fork's releases](https://github.com/Heimsgard87/reG2/releases).
 The upstream downloads farther down this page are for standard reG2.
 Each player and host needs their own GTA2 data.
-Update clients and servers together. Alpha 0.2.3 uses protocol **59** and
+Update clients and servers together. Alpha 0.2.4 uses protocol **59** and
 requires matching builds, including in regular multiplayer.
 
 ### What's new
 
-- **Vehicle Retrieval** pays $15,000 for stealing the marked car and delivering it to your gang.
-- Three Downtown garages have working double doors. The server coordinates the doors and moves the crew onto clear pavement after delivery.
-- Patrols drive more smoothly during pursuits. A surviving passenger can take the wheel when the driver dies.
-- Fleet drivers can abandon burning vehicles. Empty wrecks clear once players are away and the game can safely remove them.
+- **Faction tanks** stay crewed in combat and use their cannon against rivals. Up to two patrol cars can join the dispatch.
+- **Named Hunters** can bring a shotgun guard and an SMG guard. They can wait up to three seconds for passengers and dismount near opponents on foot.
+- **Henchmen** form up behind you when you stop. Vehicle exits are smoother and Molotov throws follow the actual bottle launch.
+- **Rival player arrows** appear within 24 map blocks and stay visible until the rival moves beyond 28. Friendly arrows and contract markers keep their usual range.
 
 ### Hosting a match with bots
 
@@ -34,6 +34,10 @@ Use the following server arguments to populate all six slots:
 
 For an open-ended sandbox session, replace `--rounds on --timelimit 30 --fraglimit 50`
 with `--rounds off --timelimit 0 --fraglimit 0`.
+
+To play against Hunters only, use `--arena hunter,hunter,hunter,hunter,hunter,hunter`.
+Set `REG2_GW_BOT_NAMES` on the server to override names in slot order.
+For example, `Ace,,Sparks` keeps the default name in the second slot.
 
 ### Automatic team balancing
 
@@ -50,6 +54,8 @@ player's reconnect reservation expires.
 ### Playtest limitations
 
 - Downtown only.
+- A tank may take several attempts to clear a tight bend.
+- A body may shift slightly around respawn.
 - Hunter and Rammer are the recommended faction-aware bot types.
 - Soldier targeting has not yet been adapted for Gang Warfare.
 - Friendly fire remains possible.
@@ -83,8 +89,19 @@ You can hire up to four guards from coins. Use your horn near friendly
 gang members to recruit from the street. You can lead up to seven followers
 in total, including up to three street recruits.
 
-Visit the **blue service phone** on foot to dispatch a patrol car or a
-reinforcement van. You can also ride with a friend as driver and passenger.
+If a follower misses your ride, come back quickly to regroup. A follower on
+foot who stays more than 16 blocks away along either map axis for about
+10 seconds can leave the squad. This frees a spot for a new recruit.
+
+Visit your gang’s **blue service phone** on foot to dispatch a patrol car,
+a reinforcement van or a **$35,000 tank**. The tank driver operates the cannon.
+The server sends up to two additional patrol cars if capacity allows. They
+patrol independently. A successful tank dispatch always costs $35,000,
+even if no backup cars are available. A failed dispatch costs nothing.
+
+Each gang can field one active tank. Destroy a rival gang’s tank in combat
+for a $15,000 bounty and one gang point. The game must credit you with the
+explosion. Sinking or crushing the tank does not count.
 
 Keep an eye on the power indicators in the HUD. Your gang has three
 generators. If rivals destroy all three, the service phone goes offline until
@@ -185,7 +202,7 @@ Getaway drivers use native road navigation, vehicle handling and recovery.
 Heavy traffic and tight corners can still delay them. When reporting a stuck
 driver, include the build, location, vehicle and what happened before the stop.
 
-See the [Alpha 0.2.3 handoff](docs/GW-023-Handoff.md) for the multiplayer checks
+See the [Alpha 0.2.4 handoff](docs/GW-024-Handoff.md) for the multiplayer checks
 and the [project handoff](docs/gang-warfare.md) for earlier implementation notes. Thanks to the reG2 developers and contributors.
 The original project documentation follows.
 

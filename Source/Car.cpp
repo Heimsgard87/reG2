@@ -1,5 +1,6 @@
 #include "Car.hpp"
 #if defined(GTA2_NET_PLAY)
+#include "port/net/engine/engine.hpp"
 #include "port/net/engine/gangwarfare/missions.hpp"
 #endif
 #if defined(GTA2_PORT)
@@ -4348,7 +4349,7 @@ void Car::AttachGangIcon(u8 arrow_colour)
 #endif
 #if defined(GTA2_NET_PLAY)
     // Keep the replicated fleet marker on the hull, clear of the turret centre.
-    if (IsTank())
+    if (IsTank() && net::engine::GangWarfareEnabled())
     {
         pIcon->mSprite->ApplyScaleToDimensions(Fix16(0x2800, 0), 0);
         mCarSprite->AttachSprite(pIcon->mSprite, kFpZero_6777CC, Fix16(-0x1C00, 0), kAngZero_67791C);
@@ -6104,7 +6105,7 @@ bool Car::PoolUpdate()
 #if defined(GTA2_NET_PLAY)
                     // Ease off the throttle on AI fleet tanks. Leave braking, reversing,
                     // steering and collision impulses to the native simulation.
-                    if (IsTank() && mPhysics && mDriver && !mDriver->mPlayer &&
+                    if (IsTank() && net::engine::GangWarfareEnabled() && mPhysics && mDriver && !mDriver->mPlayer &&
                         mDriver->get_occupation() == ped_ocupation_enum::gang_driver_42 &&
                         mAttachments.GetGangIdxFromSpriteIfAny() && mPhysics->mIsForwardGasOn &&
                         !mPhysics->mIsFootBrakeOn && !mPhysics->mIsBackwardGasOn)
