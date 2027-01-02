@@ -5772,6 +5772,7 @@ void Ped::Threat_Reaction_AI()
                         Ped::FindBestTargetPed_Mode1(3) && mCar->GetVelocity() == kFpZero_678660
 #if defined(GTA2_NET_PLAY)
                         // Let the fleet's rival selection handle threats during an intact patrol.
+                        && !net::engine::gangwarfare::IsFleetTankDriver(this)
                         && !net::engine::gangwarfare::IsUndamagedPatrolDriver(this)
                         && !net::engine::gangwarfare::KeepFleetPursuit(this)
 #endif
@@ -8699,7 +8700,11 @@ void Ped::GotoAreaByAnyMeans()
         {
             if (mCar)
             {
-                if (mCar->GetVelocity() < kFpPoint02 && !mBf21C.bStayInCar)
+                if (mCar->GetVelocity() < kFpPoint02 && !mBf21C.bStayInCar
+#if defined(GTA2_NET_PLAY)
+                    && !net::engine::gangwarfare::IsFleetTankDriver(this)
+#endif
+                    )
                 {
                     Ped::SetObjective2(objectives_enum::leave_car_36);
                     mObjectiveTimer = 0;
@@ -11628,6 +11633,11 @@ void Ped::ManageWeapon()
     {
         return;
     }
+#endif
+#if defined(GTA2_NET_PLAY)
+    // Fleet maintenance owns the cannon. Replicas only show the server's aim.
+    if (mCar && mCar->IsTank() && net::engine::gangwarfare::IsFleetTankDriver(this))
+        return;
 #endif
     if (mBf21C.bAttacking == true)
     {

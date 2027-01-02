@@ -6,6 +6,9 @@
 #include "CarAI.hpp"
 #include "CarPhysics.hpp"
 #include "Car.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/gangwarfare/vehicles.hpp"
+#endif
 #include "Game.hpp"
 #include "CarChaseTaskTable.hpp"
 #include "Object_5C.hpp"
@@ -1007,6 +1010,43 @@ void CarAI::CheckRoadAhead()
         }
     }
 
+#if defined(GTA2_NET_PLAY)
+    // At a forced bend the next lane may point back the other way. Look a
+    // quarter tile farther only from a straight, single-arrow approach.
+    if (!sCurrCarAIIsChasing && pProbeBlock && GET_BLOCK_TYPE(pProbeBlock->mSlopeType) == ROAD && !IS_GRADIENT_SLOPE(pProbeBlock->mSlopeType) &&
+        !sbOnGradientSlope && !mManeuverActive && !mSeekingRoad &&
+        !mBf24.bReversing && !mBf24.bChangingLane && sCurrCarAIVelocity < kFpPoint1_6779B8 &&
+        net::engine::gangwarfare::UsesFleetPatrolCornering(mCar))
+    {
+        const int lane = pProbeBlock->mArrows & block_arrow::green_mask;
+        const bool alongX = (mCurrDirection == car_ai_direction::east_3 && lane == block_arrow::green_right_2) ||
+                            (mCurrDirection == car_ai_direction::west_4 && lane == block_arrow::green_left_1);
+        const bool alongY = (mCurrDirection == car_ai_direction::north_1 && lane == block_arrow::green_up_4) ||
+                            (mCurrDirection == car_ai_direction::south_2 && lane == block_arrow::green_down_8);
+        if (alongX || alongY)
+        {
+            Fix16 dx, dy;
+            Ang16::PolarToCartesian_41FC20(mAngle, probe_dist + Fix16(0x1000, 0), dx, dy);
+            const int x = (restore_x + dx).ToInt(), y = (restore_y + dy).ToInt();
+            const int z = mCar->mCarSprite->mZpos.ToInt() - 1;
+            const int stepX = x - gCurrCarAI_ProbeX.ToInt(), stepY = y - gCurrCarAI_ProbeY.ToInt();
+            const bool ahead = alongX ? (stepY == 0 && stepX == (lane == block_arrow::green_right_2 ? 1 : -1))
+                                      : (stepX == 0 && stepY == (lane == block_arrow::green_down_8 ? 1 : -1));
+            if (ahead && x >= 0 && x < 256 && y >= 0 && y < 256 && z >= 0 && z < 8)
+            {
+                gmp_block_info* next = gMap_0x370->GetBlock(x, y, z);
+                if (next && GET_BLOCK_TYPE(next->mSlopeType) == ROAD && !IS_GRADIENT_SLOPE(next->mSlopeType))
+                {
+                    const int arrow = next->mArrows & block_arrow::green_mask;
+                    if ((alongX && (arrow == block_arrow::green_up_4 || arrow == block_arrow::green_down_8)) ||
+                        (alongY && (arrow == block_arrow::green_left_1 || arrow == block_arrow::green_right_2)))
+                        pProbeBlock = next;
+                }
+            }
+        }
+    }
+#endif
+
     Fix16 far_x_off;
     Fix16 far_y_off;
     Ang16::PolarToCartesian_41FC20(this->mAngle, kFpThree_677B9C, far_x_off, far_y_off);
@@ -1664,6 +1704,13 @@ void CarAI::FollowRoadDirection()
         mFlags &= ~0xC0;
 
 #if defined(GTA2_NET_PLAY)
+        // Re-read the road instead of finishing a turn left over from before
+        // the reversal. Keep the route, pursuit target and collision state.
+        if (!sCurrCarAIIsChasing && net::engine::gangwarfare::UsesFleetPatrolCornering(mCar))
+        {
+            mManeuverActive = 0;
+            mTargetDirection = car_ai_target_direction::go_straight_0;
+        }
         // Allow fresh road-arrow navigation after recovery.
         if (net::engine::gangwarfare::IsEvadingContractCar(mCar))
         {

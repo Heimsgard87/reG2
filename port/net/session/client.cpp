@@ -1935,7 +1935,7 @@ bool net::Client::GangPhoneKeys(
         {
             if (key == kUp || key == kDown)
             {
-                constexpr int choices = 3;
+                const int choices = mGangPhoneContracts ? 3 : 4;
                 mGangPhoneCursor = (mGangPhoneCursor + (key == kUp ? choices - 1 : 1)) % choices;
             }
             else if (key == kEscape)
@@ -1952,6 +1952,10 @@ bool net::Client::GangPhoneKeys(
                 else if (mGangPhoneCursor == 1)
                 {
                     SendCommand(mGangPhoneContracts ? "/retrieve" : "/phone van");
+                }
+                else if (!mGangPhoneContracts && mGangPhoneCursor == 2)
+                {
+                    SendCommand("/phone tank");
                 }
                 mGangPhoneSuppressEnterExit = true;
                 mGangPhoneOpen = false;
@@ -2469,6 +2473,8 @@ if (!choosingFaction && GangPhoneMenuActive())
              "$" + std::to_string(engine::kGangPhonePatrolCost)},
             {transport, 0, -1,
              "$" + std::to_string(engine::kGangPhoneVanCost)},
+            {"Dispatch tank", 0, -1,
+             "$" + std::to_string(engine::kGangPhoneTankCost)},
             {"Cancel", 0, -1, ""}
         };
 

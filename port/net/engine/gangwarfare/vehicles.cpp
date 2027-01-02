@@ -9,6 +9,8 @@
 #include "Source/char.hpp"
 #include "Source/Player.hpp"
 #include "Source/Weapon.hpp"
+#include "Source/WeaponManager.hpp"
+#include "Source/PedRefTable.hpp"
 #include "Source/sprite.hpp"
 #include "Source/Car.hpp"
 #include "Source/CarAI.hpp"
@@ -1829,6 +1831,36 @@ int net::engine::gangwarfare::GangDeathCredit(int slot, Ped* victim, Ped* killer
     return credit;
 }
 
+// The replicated emblem identifies fleet vehicles on both peers. Exclude
+// a player's takeover and drivers that have already changed vehicles.
+bool net::engine::gangwarfare::UsesFleetPatrolCornering(Car* car)
+{
+    // Recheck at every use. A driver can acquire a target mid-corner.
+    if (!car || !car->mAI || car->mpChaseTask || !car->mDriver || car->mDriver->mPlayer ||
+        car->mDriver->mCar != car || car->mDriver->get_occupation() != ped_ocupation_enum::gang_driver_42 ||
+        car->mDriver->get_objective() != objectives_enum::patrol_in_car_43 ||
+        car->mDriver->mInternalObjective != objectives_enum::no_obj_0 ||
+        !GangWarfareEnabled())
+        return false;
+    return car->mAttachments.GetGangIdxFromSpriteIfAny() != 0;
+}
+
+// Scope the stay-in-car rule to this seat. A displaced driver must not
+// carry the rule over to an ordinary car after a hijack.
+bool net::engine::gangwarfare::IsFleetTankDriver(Ped* ped)
+{
+    if (!ped || !ped->mCar || !ped->mCar->IsTank() || ped->mCar->mDriver != ped ||
+        ped->mPlayer || !GangWarfareEnabled() || ped->get_occupation() != ped_ocupation_enum::gang_driver_42)
+        return false;
+    if (IsServerPed(ped))
+        return ped->mCar->mAttachments.GetGangIdxFromSpriteIfAny() != 0;
+    for (const auto& unit : gGangTestCarRecords)
+        if (unit.generation == GameGeneration() && unit.carId == (u32)ped->mCar->mCarId &&
+            unit.driverId == (int)ped->get_id())
+            return true;
+    return false;
+}
+
 bool net::engine::gangwarfare::KeepFleetPursuit(Ped* ped)
 {
     if (!ped || ped->mPlayer || !ped->mCar || ped->get_objective() != objectives_enum::kill_char_any_means_19 ||
@@ -1840,6 +1872,13 @@ bool net::engine::gangwarfare::KeepFleetPursuit(Ped* ped)
         return false;
     }
 
+    // A stationary or on-foot opponent still calls for a mounted pursuit.
+    if (IsFleetTankDriver(ped))
+    {
+        Ped* rival = ped->get_objective_target_ped();
+        return rival && rival != ped && rival->IsActive() && !rival->isDead() &&
+               rival->mCar != ped->mCar && rival->mpGang && rival->mpGang != ped->mpGang;
+    }
     Car* car = ped->mCar;
     if (car->mDriver != ped || !car->mAI || !car->mCarSprite || car->mDamageLevel != 0 ||
         IsWrecked(car) || car->IsDespawning() || car->IsMarkedForDespawn())
@@ -1921,7 +1960,8 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
     const bool ambient = slot < 0;
     const bool patrolCar = kind == GangVehicleKind::PatrolCar;
 
-    const int requestedPassengers = patrolCar ? 1 : kGangTestMaxPassengers;
+    const bool tank = kind == GangVehicleKind::Tank;
+    const int requestedPassengers = tank ? 0 : (patrolCar ? 1 : kGangTestMaxPassengers);
 
     if (ambient && (ambientIndex < 0 || ambientIndex >= kAmbientCount ||
                     ambientIndex / kAmbientPerFaction != factionIndex))
@@ -1932,6 +1972,17 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
     const int recordCount = ambient ? 1 : (patrolCar ? kGangTestPatrolsPerFaction : kGangTestVansPerFaction);
 
     RefreshFleet();
+    // A tank occupies a paid transport record. Never borrow ambient records.
+    if (tank)
+    {
+        for (int i = 0; i < recordCount; ++i)
+        {
+            const auto& unit = gGangTestCarRecords[firstRecord + i];
+            Car* active = unit.generation == GameGeneration() ? FleetCar(unit.carId) : nullptr;
+            if (active && active->IsTank() && !IsWrecked(active))
+                return "Your faction already has a tank deployed.";
+        }
+    }
     int recordIndex = -1;
 
     for (int i = 0; i < recordCount; ++i)
@@ -1967,7 +2018,7 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
         return "Vehicle style unavailable.";
     }
 
-    const bool yakuzaTransport = !patrolCar && memcmp(gang->mName, "yaku", 4) == 0;
+    const bool yakuzaTransport = !tank && !patrolCar && memcmp(gang->mName, "yaku", 4) == 0;
     const int vanCandidates[] = {yakuzaTransport ? car_model_enum::LIMO : -1,
                                  memcmp(gang->mName, "loon", 4) == 0 ? car_model_enum::ISETLIMO : -1,
 
@@ -1978,10 +2029,11 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
 
     const int patrolCandidates[] = {kGangTestFactions[factionIndex].patrolModel};
 
-    const int* candidates = patrolCar ? patrolCandidates : vanCandidates;
+    const int tankCandidates[] = {car_model_enum::TANK};
+    const int* candidates = tank ? tankCandidates : (patrolCar ? patrolCandidates : vanCandidates);
 
     const int candidateCount =
-        patrolCar ? sizeof(patrolCandidates) / sizeof(patrolCandidates[0]) : sizeof(vanCandidates) / sizeof(vanCandidates[0]);
+        tank ? 1 : patrolCar ? sizeof(patrolCandidates) / sizeof(patrolCandidates[0]) : sizeof(vanCandidates) / sizeof(vanCandidates[0]);
 
     int model = -1;
     int bestCapacity = 0;
@@ -2002,7 +2054,7 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
             printf("gang vehicle: model %d supports %d passengers\n", candidate, capacity);
         }
 
-        if (capacity > bestCapacity)
+        if (tank || capacity > bestCapacity)
         {
             model = candidate;
             bestCapacity = capacity;
@@ -2019,6 +2071,8 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
 
     if (model < 0)
     {
+        if (tank)
+            return "Tank unavailable on this map.";
         return patrolCar ? "No suitable patrol car available." : "No suitable transport available.";
     }
 
@@ -2062,6 +2116,16 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
     }
 
     car->IncrementCarStats(car_kind::mission_car_8);
+    if (tank)
+    {
+        AttachedSprite* turret = car->mAttachments.GetSpriteForModel(objects::tank_cannon_148);
+        if (!car->IsTank() || !turret || !turret->mpSprite ||
+            !gWeapon_8->find(car, weapon_type::tank_main_gun))
+        {
+            car->DespawnSoon();
+            return "Tank cannon unavailable. Try again later.";
+        }
+    }
 
     record = GangTestCarRecord {};
     record.generation = GameGeneration();
@@ -2096,15 +2160,19 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
         return "Unable to allocate gang driver.";
     }
 
-    if (!ambient)
-    {
-        gGangTestCarSelections[slot] = {GameGeneration(), recordIndex};
-    }
     configureCrew(driver);
 
     driver->set_occupation(ped_ocupation_enum::gang_driver_42);
 
     driver->SpawnPedInCar(car);
+    if (tank && (driver->mCar != car || car->mDriver != driver))
+    {
+        record = GangTestCarRecord {};
+        car->DespawnSoon();
+        return "Tank driver unavailable.";
+    }
+    if (!ambient)
+        gGangTestCarSelections[slot] = {GameGeneration(), recordIndex};
     record.driverId = (int)driver->get_id();
     RegisterFleetCrew(driver, factionIndex);
 
@@ -2147,7 +2215,12 @@ std::string DispatchFleetCar(Gang* gang, int factionIndex, net::engine::GangVehi
     const FleetStyle& style = kGangTestFactions[factionIndex];
     const u8 remap = (u8)gang->mGangCarRemap == 0xFF ? style.remap : (u8)gang->mGangCarRemap;
     const u8 icon = gang->mArrowColour >= 1 && gang->mArrowColour <= 7 ? gang->mArrowColour : style.icon;
-    car->mCarSprite->SetRemap(remap);
+    // The tank hull and tracks use their own sprite palette. The faction
+    // emblem is a separate attachment and still replicates normally.
+    if (tank)
+        car->mCarSprite->SetPaletteSprites();
+    else
+        car->mCarSprite->SetRemap(remap);
     car->AttachGangIcon(icon);
     if (yakuzaTransport && FleetDiagnosticsEnabled())
     {
@@ -2313,8 +2386,37 @@ std::string net::engine::SpawnGangTestCar(int slot, int* spawnedCrew, GangVehicl
         return "This faction has no vehicle service.";
     }
 
-    return DispatchFleetCar(gang, factionIndex, kind, slot, spawnedCrew, caller->get_cam_x().ToUInt8(),
-                            caller->get_cam_y().ToUInt8(), caller->get_cam_z().ToUInt8());
+    u8 x = caller->get_cam_x().ToUInt8(), y = caller->get_cam_y().ToUInt8(), z = caller->get_cam_z().ToUInt8();
+    // Keep the Downtown Loonies tank and both reinforcements on the same
+    // road request. Native routing still chooses an unseen, clear start.
+    if (kind == GangVehicleKind::Tank && memcmp(gang->mName, "loon", 4) == 0 &&
+        x >= 40 && x <= 82 && y < 32 && DowntownPatrolMap())
+    {
+        x = 62;
+        y = 34;
+        z = 2;
+    }
+    int crew = 0;
+    const std::string result = DispatchFleetCar(gang, factionIndex, kind, slot, &crew, x, y, z);
+    if (spawnedCrew)
+        *spawnedCrew = crew;
+    if (!crew || kind != GangVehicleKind::Tank)
+        return result;
+
+    // Same road request, independent patrol AI. Recheck capacity before each
+    // optional car and leave the last mission slot free for other jobs.
+    const auto selection = gGangTestCarSelections[slot];
+    int backup = 0;
+    while (backup < 2 && gCarManager_6C->CanAllocateCarOfKindWithSpare(car_kind::mission_car_8))
+    {
+        int riders = 0;
+        DispatchFleetCar(gang, factionIndex, GangVehicleKind::PatrolCar, slot, &riders, x, y, z);
+        if (!riders)
+            break;
+        ++backup;
+    }
+    gGangTestCarSelections[slot] = selection;
+    return "Tank dispatched. Patrol cars: " + std::to_string(backup) + ".";
 }
 
 std::string net::engine::GangTestCarStatus(int slot, GangCarAction action)
@@ -2492,6 +2594,73 @@ std::string net::engine::GangTestCarStatus(int slot, GangCarAction action)
 
     return message;
 }
+namespace
+{
+// Run once on the authoritative fleet tick. The native chase owns the hull,
+// while the turret follows the same rival using the tank's own turn rate.
+void UpdateTankGun(GangTestCarRecord& unit, Ped* driver)
+{
+    using namespace net::engine;
+    if (!driver || !driver->mCar || !driver->mCar->IsTank() ||
+        (u32)driver->mCar->mCarId != unit.carId || driver->mCar->mDriver != driver ||
+        driver->mPlayer || driver->isDead() || driver->mPedState1 != ped_state_1::in_car_10 ||
+        InCarTransition(driver) || unit.parked || unit.drillUntilUs)
+        return;
+    Car* car = driver->mCar;
+    if (!car->mCarSprite || car->IsDespawning() || car->IsMarkedForDespawn() || IsWrecked(car) ||
+        car->mDamageLevel >= 3 || FireLevel(car->mDamage) || car->mExploderTimer)
+        return;
+
+    AttachedSprite* mount = car->mAttachments.GetSpriteForModel(objects::tank_cannon_148);
+    Weapon* gun = gWeapon_8->find(car, weapon_type::tank_main_gun);
+    if (!mount || !mount->mpSprite || !gun)
+        return;
+
+    // The native tank weapon counts down inside pull_trigger. A nonzero
+    // timer takes only the countdown branch, including while turning.
+    const bool cooling = gun->mReloadTimer != 0;
+    if (cooling)
+        gun->pull_trigger();
+    if (driver->get_objective() != objectives_enum::kill_char_any_means_19)
+        return;
+    Ped* target = driver->get_objective_target_ped();
+    if (!target || target == driver || !target->IsActive() || target->isDead() ||
+        target->mCar == car || target->IsInvisibleOnFoot_433DA0() ||
+        !target->mpGang || !target->mpGang->mUsed || !driver->mpGang ||
+        driver->mpGang == target->mpGang || !driver->mpGang->IsHostileToGang(target->mpGang->mGangIdx))
+        return;
+
+    Sprite* turret = mount->mpSprite;
+    Fix16 x = target->get_cam_x(), y = target->get_cam_y(), z = target->get_cam_z();
+    const float dx = x.ToFloat() - turret->mXy.x.ToFloat();
+    const float dy = y.ToFloat() - turret->mXy.y.ToFloat();
+    const float dz = z.ToFloat() - car->mCarSprite->mZpos.ToFloat();
+    const float range2 = dx * dx + dy * dy;
+    if (range2 < 0.01f || range2 > 144.0f)
+        return;
+    Ang16 wanted = Fix16::atan2_fixed(y - turret->mXy.y, x - turret->mXy.x);
+    Ang16 current = turret->mRotation;
+    const int error = ComputeShortestAngleDelta(current, wanted).rValue;
+    if (error > 10)
+    {
+        car->HandleRoofTurretRotation(Ang16::IsAngleAhead(&current, &wanted));
+        return;
+    }
+    if (cooling)
+        return;
+    if (range2 < 4.0f || dz < -0.75f || dz > 0.75f)
+        return;
+    if (!gMap_0x370->IsProbePathClear(Fix16(256, 0), Fix16(4096, 0), Fix16(256, 0),
+            turret->mXy.x, turret->mXy.y, car->mCarSprite->mZpos, x, y, z))
+        return;
+    if (!driver->mPedRefIdx)
+        driver->mPedRefIdx = gPedRefTable_7F8->AllocForPed(driver->get_id());
+    if (!driver->mPedRefIdx)
+        return;
+    gun->pull_trigger();
+}
+}
+
 void net::engine::MaintainGangTestCars()
 {
     if (!GangWarfareEnabled() || !gPedManager)
@@ -2522,7 +2691,9 @@ void net::engine::MaintainGangTestCars()
         const bool drilling = UpdateDrill(record, patrolDriver);
         const bool pickup = record.pickupSlot >= 0 && record.waitUntilUs && patrolDriver &&
                             patrolDriver->get_objective() == objectives_enum::wait_in_car_27;
-        const bool evacuating = EvacuateFleetDriver(record, patrolDriver);
+        // Tank crews stay aboard, including during the burn countdown.
+        const bool tankDriver = gangwarfare::IsFleetTankDriver(patrolDriver);
+        const bool evacuating = !tankDriver && EvacuateFleetDriver(record, patrolDriver);
         const bool waiting = WaitForCrew(record, patrolDriver);
         const int resumeSlot = pickup && !waiting ? record.pickupSlot : -1;
         if (record.pickupSlot >= 0)
@@ -2568,6 +2739,9 @@ void net::engine::MaintainGangTestCars()
                 }
             }
         }
+
+        if (tankDriver && !drilling && !waiting)
+            UpdateTankGun(record, patrolDriver);
 
         for (GangTestPassenger& seat : record.passengers)
         {

@@ -45,7 +45,8 @@ std::string GangSurveyPosition(int slot);
 enum class GangVehicleKind
 {
     Van,
-    PatrolCar
+    PatrolCar,
+    Tank
 };
 
 std::string SpawnGangTestCar(
@@ -86,9 +87,11 @@ enum class GangPhoneAction
 {
     Show,
     DispatchVan,
-    DispatchPatrolCar
+    DispatchPatrolCar,
+    DispatchTank
 };
 
+constexpr int kGangPhoneTankCost = 35000;
 constexpr int kGangPhoneVanCost = 1000;
 constexpr int kGangPhonePatrolCost = 500;
 

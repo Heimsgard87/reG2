@@ -1550,7 +1550,7 @@ return;
     }
     // Test controls bypass the service phone. Only enable on a private test server.
     if (mConfig.game.gangWarfare &&
-        (text == "/gangcar" || text == "/gangcars" || text == "/gangcar drill" ||
+        (text == "/gangcar" || text == "/gangcars" || text == "/gangtank" || text == "/gangcar drill" ||
          text == "/gangcarpark" || text == "/gangcarresume"))
     {
         const char* enabled = getenv("REG2_GW_DEV_COMMANDS");
@@ -1561,6 +1561,12 @@ return;
         }
         if (engine::MapChangePending())
         {
+            return;
+        }
+        if (text == "/gangtank")
+        {
+            if (engine::CurrentRound().phase == kPhasePlaying)
+                Notice(slot, engine::SpawnGangTestCar(slot, nullptr, engine::GangVehicleKind::Tank));
             return;
         }
         if (text == "/gangcar")
@@ -1580,7 +1586,7 @@ return;
     }
 
     if (mConfig.game.gangWarfare &&
-        (text == "/phone" || text == "/phone van" || text == "/phone patrol"))
+        (text == "/phone" || text == "/phone van" || text == "/phone patrol" || text == "/phone tank"))
     {
         if (engine::MapChangePending() || engine::CurrentRound().phase != kPhasePlaying)
         {
@@ -1591,6 +1597,8 @@ return;
             action = engine::GangPhoneAction::DispatchVan;
         else if (text == "/phone patrol")
             action = engine::GangPhoneAction::DispatchPatrolCar;
+        else if (text == "/phone tank")
+            action = engine::GangPhoneAction::DispatchTank;
 
         bool available = false;
         bool purchased = false;
@@ -1601,7 +1609,7 @@ return;
             Notice(slot, message);
 
         const Slot& phoneSlot = mSlots[slot];
-        if (purchased && phoneSlot.used && phoneSlot.peer != kArenaPeer)
+        if (purchased && action != engine::GangPhoneAction::DispatchTank && phoneSlot.used && phoneSlot.peer != kArenaPeer)
         {
             const char* suffix = nullptr;
             if (phoneSlot.gangAffiliation == "zaibatsu")

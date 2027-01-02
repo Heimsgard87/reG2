@@ -6,6 +6,9 @@
 #include "car_impact_mode.hpp"
 #include "CarPhysics.hpp"
 #include "CarAI.hpp"
+#if defined(GTA2_NET_PLAY)
+#include "port/net/engine/gangwarfare/vehicles.hpp"
+#endif
 #include "CarInfoTable.hpp"
 #include "Globals.hpp"
 #include "Frontend.hpp"
@@ -3414,6 +3417,20 @@ void CarPhysics::UpdateSteeringAngle()
     if (mpCar->mPedType != ped_type::player_2)
     {
         mPointingAngRad = CarPhysics::GetTrailerAwareTurnRatio() * mTurnDirection;
+#if defined(GTA2_NET_PLAY)
+        // A small, symmetric steering gain on committed low-speed road turns.
+        // Keep lane corrections, recovery, skid handling and fast chases native.
+        CarAI* ai = mpCar->mAI;
+        if (mTurnDirection && ai && ai->mManeuverActive && ai->mBf24.bTurning &&
+            !ai->mSeekingRoad && !ai->mBf24.bReversing && !ai->mBf24.bChangingLane &&
+            !mOilSpinDir && !mIsBackwardGasOn && !mIsHandBrakeOn &&
+            net::engine::gangwarfare::UsesFleetPatrolCornering(mpCar))
+        {
+            const Fix16 speed = GetLinearSpeed();
+            if (speed < Fix16(0x666, 0)) // 0.10 blocks per tick
+                mPointingAngRad.mValue += mPointingAngRad.mValue / 8;
+        }
+#endif
     }
     else
     {

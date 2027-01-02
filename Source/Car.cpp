@@ -4346,6 +4346,15 @@ void Car::AttachGangIcon(u8 arrow_colour)
         return; // a full object pool
     }
 #endif
+#if defined(GTA2_NET_PLAY)
+    // Keep the replicated fleet marker on the hull, clear of the turret centre.
+    if (IsTank())
+    {
+        pIcon->mSprite->ApplyScaleToDimensions(Fix16(0x2800, 0), 0);
+        mCarSprite->AttachSprite(pIcon->mSprite, kFpZero_6777CC, Fix16(-0x1C00, 0), kAngZero_67791C);
+        return;
+    }
+#endif
     mCarSprite->AttachSprite(pIcon->mSprite, kFpZero_6777CC, kFpZero_6777CC, kAngZero_67791C);
 }
 
@@ -6092,6 +6101,21 @@ bool Car::PoolUpdate()
                 if (pDriver->GetPedType() == ped_type::player_2 && this->mCarInfoIdx == car_model_enum::TRAINCAB || pDriver->GetPedType() != ped_type::player_2)
                 {
                     pAi->AI_Service();
+#if defined(GTA2_NET_PLAY)
+                    // Ease off the throttle on AI fleet tanks. Leave braking, reversing,
+                    // steering and collision impulses to the native simulation.
+                    if (IsTank() && mPhysics && mDriver && !mDriver->mPlayer &&
+                        mDriver->get_occupation() == ped_ocupation_enum::gang_driver_42 &&
+                        mAttachments.GetGangIdxFromSpriteIfAny() && mPhysics->mIsForwardGasOn &&
+                        !mPhysics->mIsFootBrakeOn && !mPhysics->mIsBackwardGasOn)
+                    {
+                        const Fix16 speed = GetVelocity();
+                        if (speed >= Fix16(0x999, 0)) // 0.15 blocks/tick
+                            mPhysics->ForceNeutralInput();
+                        else if (speed > Fix16(0x200, 0) && mPhysics->mGasPedal > Fix16(0xF000, 0))
+                            mPhysics->mGasPedal = Fix16(0xF000, 0); // reserve full power for pulling away
+                    }
+#endif
                 }
             }
             mAI->mCarInCollision = NULL;

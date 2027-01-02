@@ -200,6 +200,22 @@ std::string net::engine::UseGangPhone(
     {
         *available = true;
     }
+    if (action == GangPhoneAction::DispatchTank)
+    {
+        if (player->GetScore() < kGangPhoneTankCost)
+            return "You need $" + std::to_string(kGangPhoneTankCost) + " to dispatch a tank.";
+
+        int crew = 0;
+        const std::string result = SpawnGangTestCar(slot, &crew, GangVehicleKind::Tank);
+        if (!crew)
+            return result;
+
+        player->mScores.SetMoney(player->GetScore() - kGangPhoneTankCost);
+        if (purchased)
+            *purchased = true;
+        printf("gang phone: %s slot %d dispatched tank, paid $%d\n", station->displayName, slot, kGangPhoneTankCost);
+        return result + " Paid $" + std::to_string(kGangPhoneTankCost) + ".";
+    }
     if (action == GangPhoneAction::DispatchVan || action == GangPhoneAction::DispatchPatrolCar)
     {
         const bool patrolCar = action == GangPhoneAction::DispatchPatrolCar;
